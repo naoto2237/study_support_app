@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/data/profile_options.dart';
-import 'package:study_support_app/theme/option_picker.dart';
+import 'package:study_support_app/screens/link/room/room_tags.dart';
 
 class RoomMakingScreen extends StatefulWidget {
   const RoomMakingScreen({super.key});
@@ -37,8 +37,8 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
 
   bool _isCreating = false;
 
-  // ルームの学習目標（えらばなくてもよい）
-  String? _goal;
+  // ルームのタグ（えらばなくてもよい。いくつかえらべる）
+  List<String> _tags = [];
 
   // 作れなかったときに、作成ボタンの上に出す文（なければ出さない）
   String? _errorText;
@@ -112,8 +112,8 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
         // 1 = 非公開
         "isPublic": _selectedVisibility == 0,
 
-        // 学習目標（えらんだときだけ。ルームを探すときの絞り込みに使う）
-        if (_goal != null) "goal": _goal,
+        // タグ（ルームを探すときの絞り込みに使う）
+        "tags": _tags,
 
         // ルームを作ったユーザー
         "ownerId": user.uid,
@@ -392,16 +392,13 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                     const SizedBox(height: 20),
 
                     // ==========================================
-                    // 学習目標（ルームを探すときの絞り込みに使う）
+                    // タグ（いくつかえらぶ。ルームを探すときの絞り込みに使う）
                     // ==========================================
-                    label("学習目標（なくても作れます）"),
+                    label("タグ（${ProfileOptions.maxRoomTags}つまで・なくても作れます）"),
 
-                    OptionField(
-                      title: "ルームの学習目標",
-                      options: ProfileOptions.goals,
-                      value: _goal,
-                      hint: "えらぶと、ルームを探す人が絞り込めます",
-                      onChanged: (v) => setState(() => _goal = v),
+                    RoomTagsField(
+                      tags: _tags,
+                      onChanged: (v) => setState(() => _tags = v),
                     ),
 
                     const SizedBox(height: 24),

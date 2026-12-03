@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:study_support_app/main.dart'; // main.dart の isDarkModeNotifier を使う
 import 'package:study_support_app/screens/start/welcome_screen.dart';
 import 'package:study_support_app/screens/start/tutorial_screen.dart';
+import 'package:study_support_app/screens/settings/blocked_users_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
@@ -695,6 +696,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: (_isLoadingPrivacy || _isSavingMessages)
                       ? null
                       : () => _setAllowMessages(!_allowMessages),
+                ),
+                _row(
+                  icon: Icons.block_rounded,
+                  title: 'ブロックした人',
+                  subtitle: 'ブロックの解除はここから',
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: p.muted,
+                    size: 24,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const BlockedUsersScreen(),
+                    ),
+                  ),
                 ),
               ]),
 

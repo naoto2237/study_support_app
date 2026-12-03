@@ -18,6 +18,8 @@ import 'package:study_support_app/screens/record/comparison/compare_user_picker.
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
+import 'package:study_support_app/services/block_list.dart';
+import 'package:study_support_app/screens/safety/report_block_menu.dart';
 
 class RoomChatScreen extends StatefulWidget {
   final String roomId;
@@ -52,10 +54,18 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
         .collection('messages')
         .orderBy('createdAt', descending: true)
         .snapshots();
+
+    // ブロックした人が変わったら、出しなおす
+    BlockList.ids.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    BlockList.ids.removeListener(_refresh);
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -143,7 +153,14 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                 );
               }
 
-              final messages = snapshot.data?.docs ?? [];
+              // ブロックした人のメッセージは出さない
+              final messages = (snapshot.data?.docs ?? [])
+                  .where(
+                    (d) => !BlockList.isBlocked(
+                      (d.data()['uid'] ?? '').toString(),
+                    ),
+                  )
+                  .toList();
 
               if (messages.isEmpty) {
                 return const EmptyMessage(
@@ -174,11 +191,26 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
                         ? (messages[index + 1].data()['uid'] ?? '').toString()
                         : null;
 
+                    final name = (data['name'] ?? 'ユーザー').toString();
+                    final message = (data['message'] ?? '').toString();
+
                     return RoomChatBubble(
                       key: ValueKey(messages[index].id),
-                      name: (data['name'] ?? 'ユーザー').toString(),
-                      message: (data['message'] ?? '').toString(),
+                      name: name,
+                      message: message,
                       isMine: uid == currentUid,
+                      // ほかの人のメッセージは、長押しで報告・ブロック
+                      onLongPress: uid == currentUid || uid.isEmpty
+                          ? null
+                          : () => showReportBlockMenu(
+                              context,
+                              userId: uid,
+                              userName: name,
+                              target: ReportTarget.roomMessage,
+                              path:
+                                  'rooms/${widget.roomId}/messages/${messages[index].id}',
+                              text: message,
+                            ),
                       time: createdAt is Timestamp
                           ? createdAt.toDate()
                           : DateTime.now(),
@@ -322,8 +354,10 @@ class RoomChatBubble extends StatelessWidget {
   final DateTime time;
   final bool showSender;
   final Future<String> icon;
+  final VoidCallback? onLongPress;
 
   const RoomChatBubble({
+    this.onLongPress,
     super.key,
     required this.name,
     required this.message,
@@ -348,30 +382,33 @@ class RoomChatBubble extends StatelessWidget {
     );
 
     final bubble = Flexible(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * (isMine ? 0.7 : 0.62),
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: isMine ? AppColors.primary : p.card,
-            border: isMine ? null : Border.all(color: p.border),
-            // AIサポートと同じく、角を1つだけ小さく丸めて「とがり」をつける
-            // （自分は右上、相手は左上）
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(isMine ? 18 : 6),
-              topRight: Radius.circular(isMine ? 6 : 18),
-              bottomLeft: const Radius.circular(18),
-              bottomRight: const Radius.circular(18),
-            ),
+      child: GestureDetector(
+        onLongPress: onLongPress,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * (isMine ? 0.7 : 0.62),
           ),
-          child: Text(
-            message,
-            style: TextStyle(
-              color: isMine ? Colors.white : p.text,
-              fontSize: 15,
-              height: 1.4,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isMine ? AppColors.primary : p.card,
+              border: isMine ? null : Border.all(color: p.border),
+              // AIサポートと同じく、角を1つだけ小さく丸めて「とがり」をつける
+              // （自分は右上、相手は左上）
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(isMine ? 18 : 6),
+                topRight: Radius.circular(isMine ? 6 : 18),
+                bottomLeft: const Radius.circular(18),
+                bottomRight: const Radius.circular(18),
+              ),
+            ),
+            child: Text(
+              message,
+              style: TextStyle(
+                color: isMine ? Colors.white : p.text,
+                fontSize: 15,
+                height: 1.4,
+              ),
             ),
           ),
         ),

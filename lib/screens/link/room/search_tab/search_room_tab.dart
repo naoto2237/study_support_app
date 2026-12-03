@@ -28,8 +28,8 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
   String _searchText = "";
 
-  // 絞り込み：ルームの学習目標（指定しないときは null）
-  String? _goal;
+  // 絞り込み：ルームのタグ（えらんだタグのどれかがついているルームを出す。空なら全部）
+  List<String> _tags = [];
 
   final TextEditingController _searchController = TextEditingController();
 
@@ -142,12 +142,12 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
                 const SizedBox(width: 10),
 
-                // 絞り込み（ルームの学習目標）。えらんでいるときは青くぬる
+                // 絞り込み（ルームのタグ。いくつかえらべる）。えらんでいるときは青くぬる
                 Material(
-                  color: _goal != null ? AppColors.primary : cardColor,
+                  color: _tags.isNotEmpty ? AppColors.primary : cardColor,
                   shape: CircleBorder(
                     side: BorderSide(
-                      color: _goal != null
+                      color: _tags.isNotEmpty
                           ? AppColors.primary
                           : (isDark ? Colors.grey.shade800 : AppColors.border),
                     ),
@@ -155,24 +155,25 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () async {
-                      final picked = await showOptionPicker(
+                      final picked = await showMultiOptionPicker(
                         context,
-                        title: "学習目標で絞り込む",
-                        options: ProfileOptions.goals,
-                        selected: _goal ?? '',
-                        allowClear: true,
+                        title: "タグで絞り込む",
+                        options: ProfileOptions.roomTags,
+                        groups: ProfileOptions.roomTagCategories,
+                        selected: _tags,
+                        doneLabel: "絞り込む",
                       );
                       if (picked == null) return;
-                      setState(() => _goal = picked.isEmpty ? null : picked);
+                      setState(() => _tags = picked);
                     },
                     child: SizedBox(
                       width: 50,
                       height: 50,
                       child: Tooltip(
-                        message: "絞り込み",
+                        message: "タグで絞り込む",
                         child: Icon(
                           Icons.tune_rounded,
-                          color: _goal != null
+                          color: _tags.isNotEmpty
                               ? Colors.white
                               : AppColors.primary,
                         ),
@@ -188,38 +189,46 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
             // =================================================
             // 公開ルーム
             // =================================================
-            Row(
-              children: [
-                Text(
-                  "公開ルーム",
+            Text(
+              "公開ルーム",
 
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
-                ),
-
-                // 絞り込み中は、何で絞っているかを出す（×で外せる）
-                if (_goal != null) ...[
-                  const SizedBox(width: 10),
-                  InputChip(
-                    label: Text("目標：$_goal"),
-                    labelStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
-                    backgroundColor: AppColors.primarySoft,
-                    side: BorderSide.none,
-                    shape: const StadiumBorder(),
-                    visualDensity: VisualDensity.compact,
-                    deleteIconColor: AppColors.primary,
-                    onDeleted: () => setState(() => _goal = null),
-                  ),
-                ],
-              ],
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
             ),
+
+            // 絞り込み中は、どのタグで絞っているかを出す（×で1つずつ外せる）
+            if (_tags.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final tag in _tags)
+                    InputChip(
+                      label: Text("#$tag"),
+                      labelStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                      backgroundColor: AppColors.primarySoft,
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                      visualDensity: VisualDensity.compact,
+                      deleteIconColor: AppColors.primary,
+                      onDeleted: () => setState(
+                        () => _tags = [
+                          for (final t in _tags)
+                            if (t != tag) t,
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
 
             const SizedBox(height: 10),
 
@@ -334,8 +343,9 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                       .toString()
                       .toLowerCase();
 
-                  // 学習目標で絞り込んでいるときは、同じ目標のルームだけ
-                  if (_goal != null && data["goal"] != _goal) {
+                  // タグで絞り込んでいるときは、えらんだタグのどれかがついているルームだけ
+                  if (_tags.isNotEmpty &&
+                      !ProfileOptions.roomTagsOf(data).any(_tags.contains)) {
                     return false;
                   }
 
@@ -392,7 +402,7 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
                         Text(
                           _searchText.isEmpty
-                              ? "この目標のルームはありません"
+                              ? "このタグのルームはありません"
                               : "「$_searchText」に一致するルームはありません",
 
                           textAlign: TextAlign.center,
@@ -452,7 +462,7 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
                         description: (data["description"] ?? "").toString(),
 
-                        goal: (data["goal"] ?? "").toString(),
+                        tags: ProfileOptions.roomTagsOf(data),
                       ),
                     );
                   }).toList(),

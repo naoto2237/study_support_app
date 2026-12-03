@@ -30,6 +30,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/services/current_subject.dart';
+import 'package:study_support_app/services/block_list.dart';
 
 // アプリ全体で共有するダークモードの状態変数（初期値: false = ライト）
 final ValueNotifier<bool> isDarkModeNotifier = ValueNotifier<bool>(false);
@@ -81,6 +82,9 @@ void main() async {
   }
 
   await _restoreDarkMode();
+
+  // ブロックした人の一覧を、ログインしている間ずっと見ておく
+  BlockList.start();
 
   // 前にえらんだ教科（タイマーの上の「教科をえらぶ」）を読みこむ
   await CurrentSubject.load();

@@ -68,7 +68,14 @@ class _AiChatInputBarState extends State<AiChatInputBar>
   }
 
   Future<void> _pickImage() async {
-    final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
+    // AI に送る画像は小さくしてから送る（写真をそのまま送ると重く、お金も多くかかる）
+    // 長い辺1600まで・画質80%でも、問題の文字は十分読める
+    final XFile? file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 80,
+    );
 
     if (file == null) return;
 

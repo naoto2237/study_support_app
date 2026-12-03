@@ -26,7 +26,7 @@ class RoomCard extends StatelessWidget {
   final String ownerId;
   final String docId;
   final String description;
-  final String goal;
+  final List<String> tags;
 
   const RoomCard({
     super.key,
@@ -35,7 +35,7 @@ class RoomCard extends StatelessWidget {
     required this.isPublic,
     this.ownerId = "",
     this.description = "",
-    this.goal = "",
+    this.tags = const [],
   });
 
   // ===========================================================
@@ -140,7 +140,7 @@ class RoomCard extends StatelessWidget {
       roomId: docId,
       title: title,
       description: description,
-      goal: goal,
+      tags: tags,
       isPublic: isPublic,
       ownerId: ownerId,
 

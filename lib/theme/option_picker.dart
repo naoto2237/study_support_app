@@ -130,6 +130,10 @@ class OptionField extends FormField<String> {
     String? value,
     String hint = 'えらんでください',
     super.validator,
+    // 枠線を出すか（まわりの入力欄に枠がない画面では false。まちがいがあるときは赤い枠を出す）
+    bool bordered = true,
+    // 角の丸さ（まわりの入力欄に合わせる）
+    double radius = 12,
   }) : super(
          initialValue: value,
          builder: (state) {
@@ -142,7 +146,7 @@ class OptionField extends FormField<String> {
              crossAxisAlignment: CrossAxisAlignment.start,
              children: [
                InkWell(
-                 borderRadius: BorderRadius.circular(12),
+                 borderRadius: BorderRadius.circular(radius),
                  onTap: () async {
                    // 入力中の欄は、showOptionPicker の中でおわらせる
                    final picked = await showOptionPicker(
@@ -162,9 +166,11 @@ class OptionField extends FormField<String> {
                    ),
                    decoration: BoxDecoration(
                      color: p.field,
-                     borderRadius: BorderRadius.circular(12),
+                     borderRadius: BorderRadius.circular(radius),
                      border: Border.all(
-                       color: hasError ? AppColors.red : p.border,
+                       color: hasError
+                           ? AppColors.red
+                           : (bordered ? p.border : Colors.transparent),
                      ),
                    ),
                    child: Row(
@@ -199,4 +205,270 @@ class OptionField extends FormField<String> {
            );
          },
        );
+}
+
+// 一覧から、いくつかえらぶ（ルームのタグなど）
+// えらびおわって「決定」を押したら、えらんだもの（一覧の順）を返す。閉じただけなら null
+// max をこえてはえらべない（max が null なら、いくつでも）
+Future<List<String>?> showMultiOptionPicker(
+  BuildContext context, {
+  required String title,
+  required List<String> options,
+  List<String> selected = const [],
+  int? max,
+  String doneLabel = '決定',
+  // カテゴリごとの見出しをつけてならべるとき（{見出し: [項目, ...]}）。null なら options をそのまま
+  Map<String, List<String>>? groups,
+}) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+
+  // えらんでいるものと、今見ているカテゴリは、下から出る画面の外で覚えておく
+  // （画面の中で覚えると、スクロールや動きで画面が作りなおされたときに、最初に戻ってしまう）
+  final picked = <String>{...selected};
+  String? currentGroup = groups?.keys.first;
+
+  final result = await showModalBottomSheet<List<String>>(
+    context: context,
+    backgroundColor: context.pal.card,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (sheetContext) {
+      return StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final p = sheetContext.pal;
+          final full = max != null && picked.length >= max;
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: p.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: p.text,
+                          ),
+                        ),
+                      ),
+                      if (max != null)
+                        Text(
+                          '${picked.length}/$max',
+                          style: TextStyle(fontSize: 13, color: p.secondary),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // カテゴリがあるときは、上でカテゴリをえらび、その中のタグだけを出す
+                  if (groups != null) ...[
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final name in groups.keys)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _categoryChip(
+                                name: name,
+                                active: name == currentGroup,
+                                // このカテゴリで、えらんでいる数
+                                count: groups[name]!
+                                    .where(picked.contains)
+                                    .length,
+                                onTap: () =>
+                                    setSheetState(() => currentGroup = name),
+                                p: p,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  // カテゴリを切りかえても、画面の高さが変わらないように、
+                  // タグの部分は決まった高さにする（入りきらないときは中でスクロール）
+                  SizedBox(
+                    height: groups == null
+                        ? null
+                        // 画面の高さの約4分の1（スマホで 4〜5 行ぶん）
+                        : (MediaQuery.sizeOf(sheetContext).height * 0.26).clamp(
+                            160.0,
+                            230.0,
+                          ),
+                    child: SingleChildScrollView(
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 10,
+                          children: [
+                            for (final option
+                                in groups == null
+                                    ? options
+                                    : groups[currentGroup]!)
+                              _multiChip(
+                                option: option,
+                                on: picked.contains(option),
+                                // いっぱいのときは、えらんでいないものは押せない
+                                onChanged: (!picked.contains(option) && full)
+                                    ? null
+                                    : (on) => setSheetState(() {
+                                        on
+                                            ? picked.add(option)
+                                            : picked.remove(option);
+                                      }),
+                                p: p,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: picked.isEmpty
+                            ? null
+                            : () => setSheetState(picked.clear),
+                        child: const Text('すべて外す'),
+                      ),
+                      const Spacer(),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(
+                          sheetContext,
+                          // 一覧の順にならべて返す
+                          [
+                            for (final o in options)
+                              if (picked.contains(o)) o,
+                          ],
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          doneLabel,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  FocusManager.instance.primaryFocus?.unfocus();
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => FocusManager.instance.primaryFocus?.unfocus(),
+  );
+
+  return result;
+}
+
+// いくつもえらぶ画面の、タグ1つ分のボタン
+Widget _multiChip({
+  required String option,
+  required bool on,
+  required ValueChanged<bool>? onChanged,
+  required AppPalette p,
+}) {
+  return FilterChip(
+    label: Text('#$option'),
+    selected: on,
+    showCheckmark: false,
+    onSelected: onChanged,
+    labelStyle: TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: on ? Colors.white : p.text,
+    ),
+    selectedColor: AppColors.primary,
+    backgroundColor: p.field,
+    disabledColor: p.field,
+    side: BorderSide(color: on ? AppColors.primary : p.border),
+    shape: const StadiumBorder(),
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+  );
+}
+
+// いくつもえらぶ画面の、上のカテゴリのボタン（えらんでいる数も出す）
+Widget _categoryChip({
+  required String name,
+  required bool active,
+  required int count,
+  required VoidCallback onTap,
+  required AppPalette p,
+}) {
+  return Material(
+    color: active ? AppColors.primarySoft : p.card,
+    shape: StadiumBorder(
+      side: BorderSide(color: active ? AppColors.primary : p.border),
+    ),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              name,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.bold,
+                // うすい青の上は、ダークモードでも濃い青の文字
+                color: active ? AppColors.primaryDeep : p.secondary,
+              ),
+            ),
+            if (count > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$count',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }

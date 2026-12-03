@@ -34,9 +34,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  firebase_core: ^4.0.0
-  firebase_auth: ^6.0.0
-  cloud_firestore: ^6.6.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
   google_fonts: ^6.2.1
   sliding_up_panel: ^2.0.0+1
   # The following adds the Cupertino Icons font to your application.
@@ -46,13 +46,13 @@ dependencies:
   shared_preferences: ^2.5.5
   image_picker: ^1.1.2
 
-  flutter_foreground_task: ^10.0.0
+  flutter_foreground_task: ^11.0.3
 
   fl_chart: ^0.68.0
   jumping_dot: ^0.0.7
   path_provider: ^2.1.6
-  firebase_ai: ^4.0.0
-  firebase_app_check: ^0.4.9
+  firebase_ai: ^5.2.0
+  firebase_app_check: ^0.5.2
   google_sign_in: ^7.2.0
 
 dev_dependencies:
@@ -73,7 +73,11 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/images/app_icon2.png"
+  image_path: "assets/images/app_icon4.png"
+  # 白の上に、明るい青と濃い青の「S」（もらった「S」の形を、アプリの青でぬりなおしたもの）
+  # 新しいスマホの丸や角丸のアイコンでも、まわりが白で、まん中に「S」が出るようにする
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/images/app_icon4.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

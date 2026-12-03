@@ -7,7 +7,6 @@
 // ・入力欄の一部は profile_edit_fields.dart
 // ======================================================================
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -15,12 +14,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:http/http.dart' as http;
 import 'package:study_support_app/screens/mypage/profile_icon_adjust_screen.dart';
 import 'package:study_support_app/screens/mypage/profile_edit_fields.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/screens/mypage/custom_profile_fields.dart';
+import 'package:study_support_app/services/icon_storage.dart';
 
 class ProfileEditScreen extends StatefulWidget {
   final Map<String, dynamic> data;
@@ -46,6 +45,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   final List<CustomProfileField> _customFields = [];
 
   File? _selectedImage;
+
+  // 「アイコンを削除」を選んだ（保存したときに消す。保存せずに戻れば、そのまま）
+  bool _iconRemoved = false;
 
   bool _isSaving = false;
 
@@ -136,105 +138,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
     setState(() {
       _selectedImage = adjustedImage;
+      _iconRemoved = false;
     });
-  }
-
-  Future<String> _uploadImageToImageKit(File imageFile) async {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      throw Exception("ユーザーがログインしていません");
-    }
-
-    // 毎回違うファイル名にする
-    final fileName = "${user.uid}_${DateTime.now().millisecondsSinceEpoch}.png";
-
-    // Cloudflare Worker
-    const workerUrl =
-        "https://study-support-imagekit.naototomita930.workers.dev/";
-
-    // ======================================================
-    // ① WorkerからJWTを取得
-    // ======================================================
-
-    final authResponse = await http.post(
-      Uri.parse(workerUrl),
-      headers: {"Content-Type": "application/json"},
-      body: jsonEncode({
-        "uploadPayload": {
-          "fileName": fileName,
-          "folder": "profile_icons",
-
-          // 毎回新しいファイルとして保存
-          "useUniqueFileName": "false",
-        },
-      }),
-    );
-
-    if (authResponse.statusCode != 200) {
-      throw Exception(
-        "ImageKit認証情報の取得に失敗しました: "
-        "${authResponse.statusCode}",
-      );
-    }
-
-    final authData = jsonDecode(authResponse.body);
-
-    final token = authData["token"];
-
-    if (token == null || token.toString().isEmpty) {
-      throw Exception("ImageKit tokenが取得できませんでした");
-    }
-
-    // ======================================================
-    // ② ImageKitアップロード
-    // ======================================================
-
-    final request = http.MultipartRequest(
-      "POST",
-      Uri.parse("https://upload.imagekit.io/api/v2/files/upload"),
-    );
-
-    request.headers["Accept"] = "application/json";
-
-    request.files.add(
-      await http.MultipartFile.fromPath("file", imageFile.path),
-    );
-
-    request.fields["fileName"] = fileName;
-
-    request.fields["token"] = token.toString();
-
-    request.fields["folder"] = "profile_icons";
-
-    request.fields["useUniqueFileName"] = "false";
-
-    // ======================================================
-    // ③ ImageKitへ送信
-    // ======================================================
-
-    final response = await request.send();
-
-    final responseBody = await response.stream.bytesToString();
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(
-        "ImageKitアップロード失敗: "
-        "${response.statusCode}\n$responseBody",
-      );
-    }
-
-    final result = jsonDecode(responseBody);
-
-    final url = result["url"];
-
-    if (url == null || url.toString().isEmpty) {
-      throw Exception("ImageKitから画像URLを取得できませんでした");
-    }
-
-    debugPrint("ImageKit新URL: $url");
-
-    return url.toString();
   }
 
   Future<void> _editName() async {
@@ -403,7 +308,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     color: AppColors.primary,
                   ),
                   title: const Text("カメラで撮影"),
-                  onTap: _showIconOptions,
+                  onTap: () {
+                    Navigator.pop(context, "camera");
+                  },
                 ),
 
                 ListTile(
@@ -455,7 +362,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } else if (result == "delete") {
       setState(() {
         _selectedImage = null;
-        widget.data["icon"] = "";
+        _iconRemoved = true;
       });
     }
   }
@@ -478,30 +385,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     });
 
     try {
-      String? iconUrl = widget.data["icon"];
-
-      // ==========================================
-      // アイコンが変更されている場合
-      // ==========================================
-
-      if (_selectedImage != null) {
-        debugPrint("① 調整済み画像をImageKitへアップロード開始");
-
-        iconUrl = await _uploadImageToImageKit(_selectedImage!);
-
-        debugPrint("② ImageKit URL: $iconUrl");
-
-        if (iconUrl.isEmpty) {
-          throw Exception("ImageKitからURLが返ってきませんでした");
-        }
-      }
-
-      // ==========================================
-      // Firestoreへ保存
-      // ==========================================
+      final String? oldIconUrl = widget.data["icon"];
+      String? iconUrl = _iconRemoved ? "" : oldIconUrl;
 
       // ==========================================
       // ユーザーIDの重複チェック
+      // （画像を上げる前に確かめる。だめなときに、使わない画像が残らないように）
       // ==========================================
 
       final userId = _userIdController.text.trim();
@@ -536,10 +425,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       }
 
       // ==========================================
-      // Firestoreへ保存
+      // アイコンが変更されている場合は、画像を上げる
       // ==========================================
 
-      debugPrint("③ Firestoreへ保存開始");
+      if (_selectedImage != null) {
+        iconUrl = await IconStorage.upload(_selectedImage!);
+      }
+
+      // ==========================================
+      // Firestoreへ保存
+      // ==========================================
 
       await FirebaseFirestore.instance.collection("users").doc(user.uid).set({
         "name": _nameController.text.trim(),
@@ -553,15 +448,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         if (ProfileOptions.isGoal(_goal)) "goal": _goal,
       }, SetOptions(merge: true));
 
-      debugPrint("④ Firestore保存成功");
+      // 新しいアイコンにしたら、前のアイコンは ImageKit から消す
+      if (iconUrl != oldIconUrl) {
+        await IconStorage.deleteOld(oldIconUrl);
+      }
 
       // ==========================================
       // 現在の画面にも保存した画像を反映
       // ==========================================
 
-      if (iconUrl != null && iconUrl.isNotEmpty) {
-        widget.data["icon"] = iconUrl;
-      }
+      widget.data["icon"] = iconUrl ?? "";
 
       widget.data["comment"] = _commentController.text.trim();
       widget.data["customFields"] = CustomProfileField.toSave(_customFields);
@@ -610,7 +506,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       );
     }
 
-    final icon = widget.data["icon"] ?? "";
+    final icon = _iconRemoved ? "" : (widget.data["icon"] ?? "");
 
     if (icon.isNotEmpty) {
       return ClipOval(

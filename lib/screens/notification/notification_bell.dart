@@ -100,7 +100,7 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
                     Positioned(
                       right: -5,
                       top: -4,
-                      child: _Badge(
+                      child: CountBadge(
                         count: count,
                         borderColor: widget.badgeBorderColor,
                       ),
@@ -115,12 +115,12 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
   }
 }
 
-// 赤い丸と数
-class _Badge extends StatelessWidget {
+// 赤い丸と数（チャットのマーク（chat_button.dart）でも使う）
+class CountBadge extends StatelessWidget {
   final int count;
   final Color borderColor;
 
-  const _Badge({required this.count, required this.borderColor});
+  const CountBadge({super.key, required this.count, required this.borderColor});
 
   @override
   Widget build(BuildContext context) {

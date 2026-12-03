@@ -607,7 +607,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              "上の「比較する」を押すと、ここにグラフが出ます",
+              "「比較する」を押すと、グラフが出ます",
               style: TextStyle(color: secondaryColor, fontSize: 13),
             ),
           ),

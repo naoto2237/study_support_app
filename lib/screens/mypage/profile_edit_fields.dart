@@ -99,6 +99,9 @@ class _SelectField extends StatelessWidget {
             options: options,
             value: isOld ? null : value,
             onChanged: onChanged,
+            // ほかの入力欄（名前・ユーザーID）と同じく、枠なしで角を丸く
+            bordered: false,
+            radius: 16,
           ),
           if (isOld)
             Padding(

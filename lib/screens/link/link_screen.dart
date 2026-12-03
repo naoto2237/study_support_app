@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/user_search_screen.dart';
 import 'package:study_support_app/screens/link/qna_screen.dart';
 import 'package:study_support_app/screens/link/room/room_screen.dart';
-import 'package:study_support_app/screens/chat/chat_list_screen.dart';
+import 'package:study_support_app/screens/chat/chat_button.dart';
 import 'package:study_support_app/screens/notification/notification_bell.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 
@@ -52,17 +52,8 @@ class LinkScreen extends StatelessWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.only(left: 9),
-            child: IconButton(
-              icon: const Icon(Icons.chat_outlined),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ChatListScreen(),
-                  ), // ※ファイル名に合わせて変更
-                );
-              },
-            ),
+            // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
+            child: ChatButton(badgeBorderColor: appBarColor),
           ),
 
           Padding(

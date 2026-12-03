@@ -10,7 +10,9 @@
 // ・友達の一覧から、自分を消す（users/{友達}/friends/{自分}）
 // ・自分が送った友達申請（users/{相手}/friend_requests/{自分}）
 // ・自分が作ったルーム（中のデータごと）と、参加しているルームのメンバー
-// ・自分が書いた Q&A の質問
+// ・自分が書いた Q&A の質問（回答・返信ごと）と、ほかの人の質問に書いた回答・返信
+// ・ブロックした人の一覧
+// ・プロフィールのアイコン画像（ImageKit。icon_storage.dart）
 // ・最後に、ログインのアカウント（Firebase Authentication）
 //   （本人の確認は、Firebase に言われたときだけ。ふつうは画面を出さずに消す）
 //
@@ -23,6 +25,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/services/firestore_cleanup.dart';
 import 'package:study_support_app/services/google_account.dart';
+import 'package:study_support_app/services/icon_storage.dart';
 
 class AccountDeleter {
   AccountDeleter._();
@@ -98,8 +101,11 @@ class AccountDeleter {
         .where('userId', isEqualTo: uid)
         .get();
     for (final question in questions.docs) {
-      await question.reference.delete();
+      await deleteQuestionCompletely(question.reference);
     }
+
+    // ほかの人の質問に書いた、自分の回答と返信
+    await deleteMyAnswersAndReplies(uid);
 
     // ------------------------------------------------------
     // ④ 自分のデータ（下のコレクションを先に消してから、本体を消す）
@@ -122,9 +128,14 @@ class AccountDeleter {
       'notifications',
       'profileViews',
       'cheers',
+      'blocked',
     ]) {
       await deleteCollection(me.collection(name));
     }
+
+    // プロフィールのアイコン画像（ImageKit）も消す
+    final myData = (await me.get()).data();
+    await IconStorage.deleteOld(myData?['icon'] as String?);
 
     await me.delete();
 

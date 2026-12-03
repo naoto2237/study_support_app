@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' as app; // ← 'app' という名前のあだ名を付ける
-import 'package:study_support_app/screens/chat/chat_list_screen.dart';
+import 'package:study_support_app/screens/chat/chat_button.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/home/weekday_goal_button.dart';
@@ -259,17 +259,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         actions: [
           Padding(
             padding: const EdgeInsets.only(left: 9),
-            child: IconButton(
-              icon: const Icon(Icons.chat_outlined),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ChatListScreen(),
-                  ), // ※ファイル名に合わせて変更
-                );
-              },
-            ),
+            // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
+            child: const ChatButton(badgeBorderColor: AppColors.primary),
           ),
 
           Padding(
