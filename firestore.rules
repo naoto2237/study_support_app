@@ -8,7 +8,9 @@
 // ・ログインしていない人は、何もできない
 // ・自分のデータは、自分だけが書ける
 // ・相手のデータに書けるのは、アプリが必要とするところだけ
-//   （友達・友達申請・チャット・通知・見た人・応援）で、しかも「自分の分」だけ
+//   （友達・友達申請・チャット・通知・見た人・応援・Q&A の回答）で、しかも「自分の分」だけ
+// ・ブロックしている・されている相手とは、メッセージも友達申請もできない
+// ・報告（reports）は、書くだけ。だれも読めない（運営がコンソールで見る）
 // ・チャット・AIの履歴・通知・友達申請は、本人（と申請した人）しか読めない
 // ・学習記録は、公開している人の分だけ読める（非公開の人の分は、本人だけ）
 //   目標達成の数は、非公開でも users/{uid}.goalAchievedDays で見せる
@@ -25,6 +27,37 @@ service cloud.firestore {
 
     function isMe(uid) {
       return signedIn() && request.auth.uid == uid;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    // owner が other をブロックしている（users/{owner}/blocked/{other}）
+    function hasBlocked(owner, other) {
+      return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(other));
+    }
+
+    // どちらかが、もう一方をブロックしている
+    function eitherBlocked(a, b) {
+      return hasBlocked(a, b) || hasBlocked(b, a);
+    }
+
+    // sender が、receiver にメッセージを送ってよいか
+    // （どちらかがブロックしているときは、送れない）
+    function canSendTo(receiver, sender) {
+      return !eitherBlocked(receiver, sender)
+        && (exists(/databases/$(database)/documents/users/$(receiver)/friends/$(sender))
+          || get(userPath(receiver)).data.get('allowNonFriendMessages', false) == true
+          || (exists(/databases/$(database)/documents/users/$(sender)/chats/$(receiver))
+            && get(/databases/$(database)/documents/users/$(sender)/chats/$(receiver))
+              .data.get('otherSent', false) == true));
+    }
+
+    // チャットの「相手から届いた」しるし（otherSent）を変えていない
+    function otherSentUnchanged() {
+      return request.resource.data.get('otherSent', false)
+        == (resource == null ? false : resource.data.get('otherSent', false));
     }
 
     // ------------------------------------------------------------
@@ -54,28 +87,55 @@ service cloud.firestore {
       }
 
       // 友達（友達になるとき・やめるときは、相手の一覧の「自分の行」も書く）
+      // 友達になれるのは、申請を受けた人が承認したときだけ
+      //   自分の一覧に足す：相手から自分への申請（users/{自分}/friend_requests/{相手}）がある
+      //   相手の一覧に自分を足す：相手から自分への申請（users/{自分}/friend_requests/{相手}）がある
+      // （承認では、両方の一覧に書いてから申請を消すので、書くときには申請が残っている）
+      // やめるのは、どちらからでもできる
       match /friends/{friendId} {
         allow read: if signedIn();
-        allow write: if isMe(uid) || isMe(friendId);
+        allow create, update: if ((isMe(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/friend_requests/$(friendId)))
+          || (isMe(friendId)
+            && exists(/databases/$(database)/documents/users/$(friendId)/friend_requests/$(uid))))
+          && !eitherBlocked(uid, friendId);
+        allow delete: if isMe(uid) || isMe(friendId);
+      }
+
+      // ブロック（users/{自分}/blocked/{ブロックした相手}）
+      // 書けるのは本人だけ。ブロックされた側も、自分がブロックされているかだけは読める
+      // （メッセージの入力欄を「送れません」にするため。chat_permission.dart）
+      match /blocked/{blockedId} {
+        allow read: if isMe(uid) || isMe(blockedId);
+        allow write: if isMe(uid) && blockedId != uid;
       }
 
       // 友達申請（users/{受ける人}/friend_requests/{申請した人}）
+      // どちらかがブロックしているときは、申請できない
       match /friend_requests/{senderId} {
         allow read: if isMe(uid) || isMe(senderId);
         allow create, update: if isMe(senderId)
-          && request.resource.data.senderId == senderId;
+          && request.resource.data.senderId == senderId
+          && !eitherBlocked(uid, senderId);
         allow delete: if isMe(uid) || isMe(senderId);
       }
 
       // チャット（users/{自分}/chats/{相手}。送る人は、相手側にも書く）
+      // 相手側に書けるのは、送ってよい相手のときだけ（chat_permission.dart と同じ決まり）
+      //   ・友達になっている
+      //   ・相手が「友達以外からのメッセージを受け取る」をオンにしている
+      //   ・相手のほうから先に送ってきている（自分の chats/{相手}.otherSent）
+      // otherSent は「相手から届いた」しるしなので、自分の側では書きかえられない
       match /chats/{otherId} {
         allow read: if isMe(uid);
-        allow write: if isMe(uid) || isMe(otherId);
+        allow create, update: if (isMe(uid) && otherSentUnchanged())
+          || (isMe(otherId) && canSendTo(uid, otherId));
+        allow delete: if isMe(uid);
 
         match /messages/{messageId} {
           allow read: if isMe(uid);
           // 送った人の名前で、ほかの人のふりはできない
-          allow create: if (isMe(uid) || isMe(otherId))
+          allow create: if (isMe(uid) || (isMe(otherId) && canSendTo(uid, otherId)))
             && request.resource.data.senderId == request.auth.uid;
           allow update: if false;
           allow delete: if isMe(uid);
@@ -118,14 +178,65 @@ service cloud.firestore {
 
     // ------------------------------------------------------------
     // Q&A の質問
+    //   questions/{質問}                          … 質問（書いた人だけが直せる）
+    //   questions/{質問}/answers/{回答}           … 回答（1件ずつ。書いた人だけが直せる）
+    //   questions/{質問}/answers/{回答}/replies/{返信} … 返信（1件ずつ）
+    // ほかの人の回答・返信は、書きかえたり消したりできない
+    // （消せるのは、書いた本人と、その質問を書いた人。返信は、回答を書いた人も消せる）
+    // 古い質問には、回答が answers（配列）で入っている。これは読むだけ
     // ------------------------------------------------------------
     match /questions/{questionId} {
+      function questionOwner() {
+        return get(/databases/$(database)/documents/questions/$(questionId)).data.userId;
+      }
+
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
-      // 書いた人は、なんでも直せる。ほかの人は、回答（answers）だけ書ける
+      // 書いた人は、なんでも直せる
+      // ほかの人は、回答の数（answerCount）を 1 だけ増やす・減らすことだけできる
       allow update: if isMe(resource.data.userId)
-        || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers']));
+        || (signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answerCount'])
+          && (request.resource.data.answerCount == resource.data.get('answerCount', 0) + 1
+            || request.resource.data.answerCount == resource.data.get('answerCount', 0) - 1));
       allow delete: if isMe(resource.data.userId);
+
+      match /answers/{answerId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+        allow update: if isMe(resource.data.userId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isMe(resource.data.userId) || isMe(questionOwner());
+
+        match /replies/{replyId} {
+          allow read: if signedIn();
+          allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+          allow update: if isMe(resource.data.userId)
+            && request.resource.data.userId == resource.data.userId;
+          allow delete: if isMe(resource.data.userId)
+            || isMe(get(/databases/$(database)/documents/questions/$(questionId)/answers/$(answerId)).data.userId)
+            || isMe(questionOwner());
+        }
+      }
+    }
+
+    // ------------------------------------------------------------
+    // 報告（問題のある投稿や人を、運営に知らせる）
+    // 書けるのは「自分が報告した」ものだけ。だれも読めない・直せない
+    // （中身は、運営が Firebase のコンソールで見る）
+    // ------------------------------------------------------------
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+          ['reporterId', 'targetUserId', 'targetType', 'targetPath', 'text', 'reason', 'createdAt'])
+        && request.resource.data.targetUserId is string
+        && request.resource.data.targetUserId != request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.get('text', '') is string
+        && request.resource.data.get('text', '').size() <= 3000;
+      allow read, update, delete: if false;
     }
 
     // ------------------------------------------------------------
@@ -145,9 +256,14 @@ service cloud.firestore {
       allow update, delete: if isMe(resource.data.ownerId);
 
       // メンバー（参加・退出は本人。ルームを消すときは、作った人も消せる）
+      // 自分で参加できるのは、公開ルームか、自分が作ったルームだけ
+      // （非公開ルームに人を招待するしくみは、まだない）
       match /members/{memberId} {
         allow read: if signedIn();
-        allow create, update: if isMe(memberId);
+        allow create: if isMe(memberId)
+          && (get(/databases/$(database)/documents/rooms/$(roomId)).data.get('isPublic', false) == true
+            || isOwner());
+        allow update: if isMe(memberId);
         allow delete: if isMe(memberId) || isOwner();
       }
 

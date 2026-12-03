@@ -24,7 +24,7 @@ class PublicRoomCard extends StatelessWidget {
   final String roomId;
   final String ownerId;
   final String description;
-  final String goal;
+  final List<String> tags;
 
   const PublicRoomCard({
     super.key,
@@ -32,7 +32,7 @@ class PublicRoomCard extends StatelessWidget {
     required this.roomId,
     this.ownerId = "",
     this.description = "",
-    this.goal = "",
+    this.tags = const [],
   });
 
   // ===========================================================
@@ -134,7 +134,7 @@ class PublicRoomCard extends StatelessWidget {
       roomId: roomId,
       title: title,
       description: description,
-      goal: goal,
+      tags: tags,
       isPublic: true,
       ownerId: ownerId,
       onTap: () => _confirmAndJoin(context),

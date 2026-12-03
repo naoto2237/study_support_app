@@ -10,6 +10,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/data/profile_options.dart';
 
 import 'package:study_support_app/screens/link/room/create_tab/room_making_screen.dart';
 import 'package:study_support_app/screens/link/room/create_tab/room_card.dart';
@@ -320,7 +321,7 @@ class _MyRoomList extends StatelessWidget {
                 ownerId: (data["ownerId"] ?? "").toString(),
 
                 description: (data["description"] ?? "").toString(),
-                goal: (data["goal"] ?? "").toString(),
+                tags: ProfileOptions.roomTagsOf(data),
               ),
             );
           }).toList(),

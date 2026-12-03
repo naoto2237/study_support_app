@@ -24,6 +24,7 @@ import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/filter_button.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
+import 'package:study_support_app/services/block_list.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -266,7 +267,8 @@ class _ChatListScreenState extends State<ChatListScreen>
                           ? const EmptyMessage(
                               icon: Icons.person_search_outlined,
                               text:
-                                  '名前・ユーザーIDを入力するか、\n学年や目標で絞り込んで、チャットする相手を探しましょう',
+                                  // 1行が長いと変なところで折り返すので、短く区切る
+                                  '名前・ユーザーIDを入れるか\n学年や目標で絞り込んで\nチャットする相手を探しましょう',
                             )
                           : _buildSearchResults(uid, _searchText),
                     ),
@@ -339,6 +341,14 @@ class _ChatListScreenState extends State<ChatListScreen>
   // 左タブ：友達（最近話した順）＋ 友達以外との会話
   // =====================================================
   Widget _buildTalkList() {
+    // ブロックした人が変わったら、出しなおす
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: BlockList.ids,
+      builder: (context, _, _) => _buildTalkListBody(),
+    );
+  }
+
+  Widget _buildTalkListBody() {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _friends,
       builder: (context, friendSnapshot) {
@@ -375,8 +385,12 @@ class _ChatListScreenState extends State<ChatListScreen>
 
             final friendIds = friends.map((t) => t.userId).toSet();
 
+            // ブロックした人との会話は出さない
             final others = chatById.entries
-                .where((e) => !friendIds.contains(e.key))
+                .where(
+                  (e) =>
+                      !friendIds.contains(e.key) && !BlockList.isBlocked(e.key),
+                )
                 .map(
                   (e) => _Talk(userId: e.key, savedName: 'ユーザー', chat: e.value),
                 )
@@ -458,9 +472,14 @@ class _ChatListScreenState extends State<ChatListScreen>
               );
             }
 
-            // 自分と友達を除く
+            // 自分と友達と、ブロックした人を除く
             final users = userSnapshot.data!
-                .where((doc) => doc.id != uid && !friendIds.contains(doc.id))
+                .where(
+                  (doc) =>
+                      doc.id != uid &&
+                      !friendIds.contains(doc.id) &&
+                      !BlockList.isBlocked(doc.id),
+                )
                 .toList();
 
             if (users.isEmpty) {
@@ -512,6 +531,9 @@ class _Talk {
   });
 
   String get lastMessage => (chat?['lastMessage'] ?? '').toString();
+
+  // まだ読んでいないメッセージの数（相手が送ると増え、チャットを開くと 0 になる）
+  int get unread => (chat?['unread'] as num?)?.toInt() ?? 0;
 
   DateTime? get updatedAt {
     final t = chat?['updatedAt'];
@@ -733,9 +755,39 @@ class _ChatRow extends StatelessWidget {
                 const SizedBox(width: 8),
 
                 if (time != null && !isSearchResult)
-                  Text(
-                    _timeText(time),
-                    style: TextStyle(fontSize: 12, color: p.muted),
+                  // 右はし：上に時刻、下にまだ読んでいない数（あるときだけ）
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        _timeText(time),
+                        style: TextStyle(fontSize: 12, color: p.muted),
+                      ),
+                      if (talk.unread > 0) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 20),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            talk.unread > 99 ? '99+' : '${talk.unread}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   )
                 else
                   Icon(Icons.chevron_right_rounded, color: p.muted, size: 22),

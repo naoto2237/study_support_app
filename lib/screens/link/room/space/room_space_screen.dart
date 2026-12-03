@@ -57,6 +57,10 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
   // タイマーの丸のいちばん大きい大きさ
   static const double _maxTimerSize = 220;
 
+  // アクティビティのカードの高さ（3つ分が見える高さ。それより多いときは中でスクロール）
+  // 見出し 約46 ＋ 1つ分 約50 × 3 ＋ 下の余白 8
+  static const double _activityHeight = 206;
+
   // 描き直すたびに作り直さないよう、最初に1回だけ作る
   late final DocumentReference<Map<String, dynamic>> _roomRef;
   late final Stream<DocumentSnapshot<Map<String, dynamic>>> _roomStream;
@@ -167,21 +171,24 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
                     // （教科をえらぶボタンの分も入れる）
                     final topHeight = timerSize + 384;
 
-                    // アクティビティが少なくとも 160 の高さで入るか
+                    // アクティビティのカード（3つ分の高さ）まで、画面に入るか
                     final fits =
                         constraints.maxHeight >=
-                        topHeight + padding.vertical + 160;
+                        topHeight + padding.vertical + _activityHeight;
 
                     Widget content;
 
                     if (fits) {
-                      // ふつうの高さの画面：残りの高さいっぱいに広げる
+                      // ふつうの高さの画面：カードは3つ分の高さ（残りの高さいっぱいには広げない）
                       content = Padding(
                         padding: padding,
                         child: Column(
                           children: [
                             ...topParts,
-                            Expanded(child: _buildActivityCard(memberDocs)),
+                            SizedBox(
+                              height: _activityHeight,
+                              child: _buildActivityCard(memberDocs),
+                            ),
                           ],
                         ),
                       );
@@ -194,7 +201,7 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
                           children: [
                             ...topParts,
                             SizedBox(
-                              height: 260,
+                              height: _activityHeight,
                               child: _buildActivityCard(memberDocs),
                             ),
                           ],
@@ -834,7 +841,7 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
         activities.sort((a, b) => b.time.compareTo(a.time));
         final shown = activities.take(20).toList();
 
-        // カードの高さは外から決まる（残りの高さ）。中身はその中でスクロールする
+        // カードの高さは外から決まる（3つ分の高さ）。中身はその中でスクロールする
         return Container(
           width: double.infinity,
           decoration: BoxDecoration(

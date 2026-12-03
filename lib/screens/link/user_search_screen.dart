@@ -19,6 +19,7 @@ import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/filter_button.dart';
+import 'package:study_support_app/services/block_list.dart';
 
 class UserSearchScreen extends StatefulWidget {
   const UserSearchScreen({super.key});
@@ -258,7 +259,9 @@ class UserList extends StatelessWidget {
       if (goal != null) query = query.where("goal", isEqualTo: goal);
 
       final snapshot = await query.limit(50).get();
-      return snapshot.docs.where((doc) => doc.id != myUid).toList();
+      return snapshot.docs
+          .where((doc) => doc.id != myUid && !BlockList.isBlocked(doc.id))
+          .toList();
     }
 
     // 名前・ユーザーIDが、入れた文字で始まる人
@@ -295,6 +298,8 @@ class UserList extends StatelessWidget {
     for (final snapshot in snapshots) {
       for (final doc in snapshot.docs) {
         if (doc.id == myUid) continue;
+        // ブロックした人は出さない
+        if (BlockList.isBlocked(doc.id)) continue;
         if (!_matches(doc.data())) continue;
         resultMap[doc.id] = doc;
       }
@@ -333,7 +338,8 @@ class UserList extends StatelessWidget {
     if (searchText.isEmpty && !_hasFilter) {
       return _buildMessage(
         icon: Icons.person_search_outlined,
-        text: "ユーザー名・ユーザーIDを入力するか、\n学年や目標で絞り込んで、学習仲間を探しましょう",
+        // 1行が長いと変なところで折り返すので、短く区切る
+        text: "名前・ユーザーIDを入れるか\n学年や目標で絞り込んで\n学習仲間を探しましょう",
         isDark: isDark,
       );
     }

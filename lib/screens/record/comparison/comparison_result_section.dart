@@ -702,7 +702,7 @@ class _ComparisonResultSectionState extends State<ComparisonResultSection> {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              "上の「比較する」を押すと、ここに結果が出ます",
+              "「比較する」を押すと、結果が出ます",
               style: TextStyle(color: secondaryColor, fontSize: 13),
             ),
           ),

@@ -59,6 +59,72 @@ class ProfileOptions {
     'その他',
   ];
 
+  // ルームのタグ（いくつかえらぶ。ルームを探すときの絞り込みに使う）
+  // カテゴリごとに分けて、えらぶ画面では見出しをつけてならべる
+  static const int maxRoomTags = 5;
+  static const Map<String, List<String>> roomTagCategories = {
+    // 大きな分け方（国語・理科・社会）と、くわしい科目の両方をおく
+    '教科': [
+      '国語',
+      '現代文',
+      '古文',
+      '漢文',
+      '数学',
+      '英語',
+      '理科',
+      '物理',
+      '化学',
+      '生物',
+      '地学',
+      '社会',
+      '日本史',
+      '世界史',
+      '地理',
+      '公民',
+      '情報',
+      'プログラミング',
+      '語学',
+    ],
+    'テスト・受験': ['定期テスト', '高校受験', '大学受験'],
+    // よく知られているもの。どれにも当てはまらないときは「資格試験」（いちばん後ろ）
+    '資格・検定': [
+      '英検',
+      'TOEIC',
+      'TOEFL',
+      '漢検',
+      '数検',
+      '簿記',
+      'FP',
+      '宅建',
+      'ITパスポート',
+      '基本情報技術者',
+      'MOS',
+      '秘書検定',
+      '公務員試験',
+      '資格試験',
+    ],
+    // 短い言葉で、ほかのアプリでもよく見る言い方にそろえる
+    '雰囲気': ['集中', 'わいわい', 'ゆるく', '質問歓迎', '教え合い', '朝活', '夜活'],
+  };
+
+  // すべてのタグ（カテゴリの順）
+  static final List<String> roomTags = [
+    for (final tags in roomTagCategories.values) ...tags,
+  ];
+
+  // ルームの保存された値から、タグを取り出す
+  // （前の「学習目標」だけのルームは、その目標をタグとしてあつかう）
+  static List<String> roomTagsOf(Map<String, dynamic>? data) {
+    final raw = data?['tags'];
+    if (raw is List) {
+      return [
+        for (final t in raw) t.toString(),
+      ].where((t) => t.isNotEmpty).toList();
+    }
+    final goal = (data?['goal'] ?? '').toString();
+    return goal.isEmpty ? const [] : [goal];
+  }
+
   // 教科ごとのアイコンと色（記録の画面などで使う）
   // 色は青がメイン。ほかの色は、アイコンだけに使う
   static IconData subjectIcon(String subject) {

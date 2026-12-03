@@ -6,9 +6,13 @@
 // ・上の帯は白く、相手のアイコン・名前・ID（チャット一覧・友達一覧とそろえる）
 // ・吹き出し：自分は右に青、相手は左に白（枠つき）。下に時刻
 // ・送れない相手（chat_permission.dart）には、入力欄の代わりに案内を出す
+// ・右上の「…」から、相手を報告・ブロックできる（report_block_menu.dart）
+//   メッセージを長押しすると、そのメッセージを報告できる
 // ・送ると users/{自分}/chats/{相手} と users/{相手}/chats/{自分} に会話の記録を残す
 // ・使うデータ: chats/{id}/messages, users
 // ======================================================================
+
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -17,6 +21,8 @@ import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/screens/chat/chat_permission.dart';
+import 'package:study_support_app/screens/safety/report_block_menu.dart';
+import 'package:study_support_app/services/block_list.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final String userName;
@@ -55,8 +61,36 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           .doc(widget.userId)
           .snapshots();
 
+  // この画面を開いている間は、届いたメッセージをすぐ「読んだ」にする
+  // （users/{自分}/chats/{相手}.unread を 0 にする。チャットのマークの赤い数が消える）
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _unreadWatcher;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final uid = currentUser?.uid;
+    if (uid == null) return;
+
+    final myChat = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('chats')
+        .doc(widget.userId);
+
+    _unreadWatcher = myChat.snapshots().listen((snap) {
+      final unread = (snap.data()?['unread'] as num?)?.toInt() ?? 0;
+      if (unread > 0) {
+        myChat.update({'unread': 0}).catchError((Object e) {
+          debugPrint('既読にできませんでした: $e');
+        });
+      }
+    }, onError: (Object e) => debugPrint('未読の数を読めませんでした: $e'));
+  }
+
   @override
   void dispose() {
+    _unreadWatcher?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -124,6 +158,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         'lastMessage': text,
         'updatedAt': FieldValue.serverTimestamp(),
         'otherSent': true,
+        // 相手がまだ読んでいない数（相手のチャットのマークに赤い数で出る）
+        'unread': FieldValue.increment(1),
       }, SetOptions(merge: true));
 
       await batch.commit();
@@ -149,6 +185,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         iconTheme: IconThemeData(color: p.text),
         shape: Border(bottom: BorderSide(color: p.divider)),
         title: _buildTitle(),
+        actions: [
+          IconButton(
+            tooltip: '報告・ブロック',
+            icon: Icon(Icons.more_vert, color: p.text),
+            onPressed: () => showReportBlockMenu(
+              context,
+              userId: widget.userId,
+              userName: widget.userName,
+            ),
+          ),
+        ],
       ),
 
       body: Column(
@@ -193,15 +240,45 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     itemBuilder: (context, index) {
                       final data = docs[index].data();
 
-                      final createdAt = data['createdAt'];
+                      // 送った直後で、まだ時刻が入っていないときは今の時刻
+                      final time = _timeOf(data);
 
-                      return _MessageBubble(
-                        text: (data['text'] ?? '').toString(),
-                        isMe: data['senderId'] == currentUser?.uid,
-                        // 送った直後で、まだ時刻が入っていないときは今の時刻
-                        time: createdAt is Timestamp
-                            ? createdAt.toDate()
-                            : DateTime.now(),
+                      final isMine = data['senderId'] == currentUser?.uid;
+                      final text = (data['text'] ?? '').toString();
+
+                      // 相手のメッセージは、長押しで報告・ブロック
+                      final bubble = GestureDetector(
+                        onLongPress: isMine
+                            ? null
+                            : () => showReportBlockMenu(
+                                context,
+                                userId: widget.userId,
+                                userName: widget.userName,
+                                target: ReportTarget.chatMessage,
+                                path:
+                                    'users/${currentUser!.uid}/chats/${widget.userId}/messages/${docs[index].id}',
+                                text: text,
+                              ),
+                        child: _MessageBubble(
+                          text: text,
+                          isMe: isMine,
+                          time: time,
+                        ),
+                      );
+
+                      // 新しい順（index が大きいほど古い）なので、
+                      // 1つ古いメッセージと日がちがうときだけ、上に日付を出す
+                      final isFirstOfDay =
+                          index == docs.length - 1 ||
+                          !_isSameDay(_timeOf(docs[index + 1].data()), time);
+
+                      if (!isFirstOfDay) return bubble;
+
+                      return Column(
+                        children: [
+                          _DateDivider(date: time),
+                          bubble,
+                        ],
                       );
                     },
                   ),
@@ -227,7 +304,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          '友達になると、メッセージを送れます',
+                          BlockList.isBlocked(widget.userId)
+                              ? 'ブロック中のため、メッセージを送れません'
+                              : '友達になると、メッセージを送れます',
                           style: TextStyle(fontSize: 13.5, color: p.secondary),
                         ),
                       ),
@@ -394,6 +473,63 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+// メッセージの送った時刻（まだ入っていないときは今の時刻）
+DateTime _timeOf(Map<String, dynamic> data) {
+  final createdAt = data['createdAt'];
+  return createdAt is Timestamp ? createdAt.toDate() : DateTime.now();
+}
+
+bool _isSameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+// ======================================================
+// 日付の区切り（その日の最初のメッセージの上に出す）
+// 今日・昨日はそう書き、ほかは「11月19日(木)」。去年より前は年もつける
+// ======================================================
+
+class _DateDivider extends StatelessWidget {
+  final DateTime date;
+
+  const _DateDivider({required this.date});
+
+  static const _weekdays = ["月", "火", "水", "木", "金", "土", "日"];
+
+  String _label() {
+    final now = DateTime.now();
+    if (_isSameDay(date, now)) return '今日';
+    if (_isSameDay(date, now.subtract(const Duration(days: 1)))) return '昨日';
+
+    final md = '${date.month}月${date.day}日(${_weekdays[date.weekday - 1]})';
+    return date.year == now.year ? md : '${date.year}年$md';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: p.border,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            _label(),
+            style: TextStyle(
+              color: p.secondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       ),
     );
   }

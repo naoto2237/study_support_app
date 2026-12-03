@@ -16,6 +16,7 @@ import 'package:study_support_app/screens/mypage/mypage_profile_section.dart';
 import 'package:study_support_app/screens/mypage/profile_activity.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/services/achievement_counter.dart';
+import 'package:study_support_app/screens/safety/report_block_menu.dart';
 
 class MypageScreen extends StatefulWidget {
   final String? targetUserId; // 他人のプロフィールを表示する場合のUID（省略時は自分）
@@ -299,6 +300,26 @@ class _MypageScreenState extends State<MypageScreen> {
                   ),
                 );
               },
+            ),
+          ),
+
+        // 相手のプロフィールでは、報告・ブロックのメニュー
+        if (!_isMyPage)
+          Padding(
+            padding: const EdgeInsets.only(right: 7),
+            child: IconButton(
+              tooltip: "報告・ブロック",
+              icon: const Icon(Icons.more_vert),
+              color: Color.lerp(
+                Colors.white,
+                _textColor(context),
+                iconProgress,
+              ),
+              onPressed: () => showReportBlockMenu(
+                context,
+                userId: _targetUserId,
+                userName: name,
+              ),
             ),
           ),
       ],

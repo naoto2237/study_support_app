@@ -48,6 +48,50 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:401939792245:android:684f5ea813413f130e533c",
+        "android_client_info": {
+          "package_name": "com.studylinkapp.android"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "401939792245-rbj3t0v1mm2mlpmmihv2bif597bnvgbo.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.studylinkapp.android",
+            "certificate_hash": "9063cae493989477fc1977d5fef11e662cbab0ac"
+          }
+        },
+        {
+          "client_id": "401939792245-r14kdu24l6jn084l6ivkv7ot3nqjqinu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDRm1meRZhTSkRpLZSu8A0BIEhcdeQLVgo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "401939792245-r14kdu24l6jn084l6ivkv7ot3nqjqinu.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "401939792245-dm2u4c0pqtb0ot39l1o22utrmrnkkcbh.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.studySupportApp"
+              }
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

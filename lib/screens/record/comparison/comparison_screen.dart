@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/record/comparison/comparison_result_section.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/filter_button.dart';
@@ -64,6 +65,7 @@ class _ComparisonScreenState extends State<ComparisonScreen>
   }
 
   // 全体のユーザー数（絞り込んでいるときは、合う人の数）
+  // 学習記録を公開している人と自分だけを数える（平均に入れる人と同じ）
   Future<void> _loadUserCount() async {
     try {
       Query<Map<String, dynamic>> query = FirebaseFirestore.instance.collection(
@@ -72,12 +74,18 @@ class _ComparisonScreenState extends State<ComparisonScreen>
       if (_grade != null) query = query.where("grade", isEqualTo: _grade);
       if (_goal != null) query = query.where("goal", isEqualTo: _goal);
 
-      final snapshot = await query.count().get();
+      // 学習記録を非公開にしている人（自分はのぞく）は、記録が読めないので平均に入れない
+      // → ここでも同じように数える（グラフの「全体平均（○人）」と同じ人数になる）
+      final snapshot = await query.get();
+      final myUid = FirebaseAuth.instance.currentUser?.uid;
+      final count = snapshot.docs
+          .where((doc) => doc.id == myUid || doc.data()["isPublic"] != false)
+          .length;
 
       if (!mounted) return;
 
       setState(() {
-        userCount = snapshot.count ?? 0;
+        userCount = count;
         isUserCountLoading = false;
       });
     } catch (e) {

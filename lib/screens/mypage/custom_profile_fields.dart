@@ -88,11 +88,11 @@ class CustomFieldsEditor extends StatelessWidget {
           vertical: 12,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
       );
@@ -107,43 +107,46 @@ class CustomFieldsEditor extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          "見出しと中身を自由に書けます（例：趣味・読書）",
+          "見出しと中身を自由に書けます",
           style: TextStyle(fontSize: 11.5, color: p.muted),
         ),
         const SizedBox(height: 10),
 
         for (int i = 0; i < fields.length; i++)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 14),
+            // 見出しと中身は、上下2段にする（横にならべると、見出しが切れて読めないため）
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // 見出し（短め）
-                SizedBox(
-                  width: 110,
-                  child: TextField(
-                    controller: fields[i].label,
-                    maxLength: CustomProfileField.maxLabelLength,
-                    textInputAction: TextInputAction.next,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: p.text,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: decoration("見出し"),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // 中身
                 Expanded(
-                  child: TextField(
-                    controller: fields[i].value,
-                    maxLength: CustomProfileField.maxValueLength,
-                    textInputAction: TextInputAction.done,
-                    style: TextStyle(fontSize: 14, color: p.text),
-                    decoration: decoration("中身"),
+                  child: Column(
+                    children: [
+                      // 見出し
+                      TextField(
+                        controller: fields[i].label,
+                        maxLength: CustomProfileField.maxLabelLength,
+                        textInputAction: TextInputAction.next,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: p.text,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: decoration("見出し（例：趣味）"),
+                      ),
+                      const SizedBox(height: 6),
+                      // 中身
+                      TextField(
+                        controller: fields[i].value,
+                        maxLength: CustomProfileField.maxValueLength,
+                        textInputAction: TextInputAction.done,
+                        style: TextStyle(fontSize: 14, color: p.text),
+                        decoration: decoration("中身（例：読書）"),
+                      ),
+                    ],
                   ),
                 ),
-                // この行を消す
+                // この項目を消す
                 IconButton(
                   tooltip: "消す",
                   onPressed: () => onRemove(i),

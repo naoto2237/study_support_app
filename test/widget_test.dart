@@ -14,6 +14,7 @@ import 'package:study_support_app/screens/mypage/profile_activity.dart';
 import 'package:study_support_app/screens/record/my_record/study_record_row.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/empty_message.dart';
+import 'package:study_support_app/theme/option_picker.dart';
 
 void main() {
   group('学習時間の表示（StudyRecordRow.formatStudyTime）', () {
@@ -74,6 +75,17 @@ void main() {
       expect(ProfileOptions.isGrade('高2'), isFalse); // 前の自由入力
       expect(ProfileOptions.isGoal('大学受験'), isTrue);
       expect(ProfileOptions.isGoal(null), isFalse);
+    });
+
+    test('ルームのタグを取り出す（前の「学習目標」だけのルームは、それをタグにする）', () {
+      expect(
+        ProfileOptions.roomTagsOf({
+          'tags': ['数学', '集中'],
+        }),
+        ['数学', '集中'],
+      );
+      expect(ProfileOptions.roomTagsOf({'goal': '大学受験'}), ['大学受験']);
+      expect(ProfileOptions.roomTagsOf({'title': 'タグなし'}), isEmpty);
     });
 
     test('教科は「その他」で終わり、同じものが2回ない', () {
@@ -182,6 +194,59 @@ void main() {
       for (final f in fields) {
         f.dispose();
       }
+    });
+  });
+
+  group('タグをえらぶ画面（showMultiOptionPicker）', () {
+    testWidgets('カテゴリをえらぶと、そのカテゴリのタグだけが出る', (tester) async {
+      List<String>? result;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await showMultiOptionPicker(
+                    context,
+                    title: 'ルームのタグ',
+                    options: const ['数学', '英語', '英検'],
+                    groups: const {
+                      '教科': ['数学', '英語'],
+                      '資格・検定': ['英検'],
+                    },
+                  );
+                },
+                child: const Text('開く'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('開く'));
+      await tester.pumpAndSettle();
+
+      // はじめは、いちばん前のカテゴリ（教科）だけ
+      expect(find.text('#数学'), findsOneWidget);
+      expect(find.text('#英検'), findsNothing);
+
+      await tester.tap(find.text('#数学'));
+      await tester.pump();
+
+      // 資格・検定に切りかえる
+      await tester.tap(find.text('資格・検定'));
+      await tester.pump();
+      expect(find.text('#数学'), findsNothing);
+      expect(find.text('#英検'), findsOneWidget);
+
+      await tester.tap(find.text('#英検'));
+      await tester.pump();
+      await tester.tap(find.text('決定'));
+      await tester.pumpAndSettle();
+
+      // ほかのカテゴリでえらんだものも、のこっている（一覧の順）
+      expect(result, ['数学', '英検']);
     });
   });
 

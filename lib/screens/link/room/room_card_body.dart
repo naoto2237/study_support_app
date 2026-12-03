@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart'
     show PartnerAvatar;
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/screens/link/room/room_tags.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 class RoomCardBody extends StatefulWidget {
@@ -22,8 +23,8 @@ class RoomCardBody extends StatefulWidget {
   final String title;
   final String description;
 
-  // ルームの学習目標（ないときは空）
-  final String goal;
+  // ルームのタグ（ないときは空）
+  final List<String> tags;
   final bool isPublic;
   final String ownerId;
   final Widget? trailing;
@@ -34,7 +35,7 @@ class RoomCardBody extends StatefulWidget {
     required this.roomId,
     required this.title,
     required this.description,
-    this.goal = "",
+    this.tags = const [],
     required this.isPublic,
     this.ownerId = "",
     this.trailing,
@@ -166,19 +167,6 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                       ),
                     ),
 
-                    // 学習目標（えらばれているときだけ）
-                    if (widget.goal.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        "目標：${widget.goal}",
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-
                     if (description.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
@@ -191,6 +179,12 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                           height: 1.4,
                         ),
                       ),
+                    ],
+
+                    // タグ（「#数学」など。えらばれているときだけ）
+                    if (widget.tags.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      RoomTagChips(tags: widget.tags),
                     ],
 
                     // オーナー（アイコン・名前・ID）

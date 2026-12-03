@@ -4,7 +4,11 @@
 // 主なクラス: QnaListScreen（一覧）/ QnaPostScreen（投稿）/ QnaDetailScreen（詳細）
 //           Question / Answer / Reply（データの形）/ UserIcon
 // 開き方: Link 画面の「Q&A」
-// ・使うデータ: questions, users
+// ・使うデータ: questions, questions/{id}/answers, questions/{id}/answers/{id}/replies, users
+// ・回答と返信は、1件ずつ別のデータ（ほかの人の回答を書きかえたり消したりできない）
+//   古い質問の回答は、質問の answers（配列）に入っている。これは表示するだけ
+// ・ブロックした人の質問・回答・返信は出さない（BlockList）
+// ・ほかの人の投稿は「…」から報告・ブロックできる（report_block_menu.dart）
 // ・旧ファイル名: qanda_screen.dart
 // ======================================================================
 
@@ -14,17 +18,28 @@ import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/notification/notification_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/error_dialog.dart';
+import 'package:study_support_app/services/block_list.dart';
+import 'package:study_support_app/services/firestore_cleanup.dart';
+import 'package:study_support_app/screens/safety/report_block_menu.dart';
 
 // =========================
 // モデル
 // =========================
 
 class Reply {
+  // 1件ずつのデータになってからの返信の ID（古い返信は空）
+  String id;
   String userName;
   String text;
   String userId;
 
-  Reply({required this.userName, required this.text, required this.userId});
+  Reply({
+    this.id = "",
+    required this.userName,
+    required this.text,
+    required this.userId,
+  });
 
   Map<String, dynamic> toMap() => {
     "userName": userName,
@@ -32,8 +47,9 @@ class Reply {
     "userId": userId,
   };
 
-  factory Reply.fromMap(Map<String, dynamic> map) {
+  factory Reply.fromMap(Map<String, dynamic> map, {String id = ""}) {
     return Reply(
+      id: id,
       userName: map["userName"] ?? "名無し",
       text: map["text"] ?? "",
       userId: map["userId"] ?? "",
@@ -47,6 +63,8 @@ class Answer {
   String text;
   String userId;
   List<Reply> replies;
+  // 古い質問の answers（配列）に入っている回答か（表示するだけ）
+  bool legacy;
 
   Answer({
     required this.id,
@@ -54,9 +72,14 @@ class Answer {
     required this.text,
     required this.userId,
     List<Reply>? replies,
+    this.legacy = false,
   }) : replies = replies ?? [];
 
-  factory Answer.fromMap(String id, Map<String, dynamic> map) {
+  factory Answer.fromMap(
+    String id,
+    Map<String, dynamic> map, {
+    bool legacy = false,
+  }) {
     var rawReplies = map["replies"] as List? ?? [];
     List<Reply> parsedReplies = rawReplies
         .map((r) => Reply.fromMap(r as Map<String, dynamic>))
@@ -68,6 +91,7 @@ class Answer {
       text: map["text"] ?? "",
       userId: map["userId"] ?? "",
       replies: parsedReplies,
+      legacy: legacy,
     );
   }
 }
@@ -81,7 +105,10 @@ class Question {
   DateTime? createdAt;
   String userName;
   String userId;
+  // 古い質問の回答（answers の配列。表示するだけ）
   List<Answer> answers;
+  // 1件ずつのデータになってからの回答の数（answers/{id} を足す・消すときに増やす・減らす）
+  int answerCount;
 
   Question({
     required this.id,
@@ -91,7 +118,11 @@ class Question {
     required this.userName,
     required this.userId,
     List<Answer>? answers,
+    this.answerCount = 0,
   }) : answers = answers ?? [];
+
+  // 回答の数（古い回答と新しい回答の合計）
+  int get totalAnswers => answers.length + (answerCount < 0 ? 0 : answerCount);
 
   // 一覧や詳細に出すタイトル（タイトルがない古い質問は、内容の1行目）
   String get displayTitle {
@@ -131,7 +162,7 @@ class Question {
     var rawAnswers = data["answers"] as List? ?? [];
     List<Answer> parsedAnswers = rawAnswers.map((a) {
       final map = a as Map<String, dynamic>;
-      return Answer.fromMap(map["id"] ?? "", map);
+      return Answer.fromMap(map["id"] ?? "", map, legacy: true);
     }).toList();
 
     return Question(
@@ -142,6 +173,7 @@ class Question {
       userName: data["userName"] ?? "名無し",
       userId: data["userId"] ?? "",
       answers: parsedAnswers,
+      answerCount: (data["answerCount"] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -204,7 +236,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
         "content": result.content,
         "userName": currentUserName,
         "userId": user.uid,
-        "answers": [],
+        "answerCount": 0,
         "createdAt": FieldValue.serverTimestamp(),
       });
     }
@@ -221,6 +253,24 @@ class _QnaListScreenState extends State<QnaListScreen> {
   }
 
   static const Color _blue = AppColors.primary;
+
+  // ブロックした人が変わったら、一覧を出しなおす
+  void _onBlockChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    BlockList.ids.addListener(_onBlockChanged);
+  }
+
+  @override
+  void dispose() {
+    BlockList.ids.removeListener(_onBlockChanged);
+    searchController.dispose();
+    super.dispose();
+  }
 
   // 入力欄の×で、文字と絞り込みを消す
   void _clearSearch() {
@@ -269,7 +319,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
 
   // 質問1件分のカード（質問の文・名前・回答の数。カード全体を押せる）
   Widget _buildQuestionCard(Question q) {
-    final answerCount = q.answers.length;
+    final answerCount = q.totalAnswers;
     final hasAnswer = answerCount > 0;
 
     return Padding(
@@ -532,7 +582,9 @@ class _QnaListScreenState extends State<QnaListScreen> {
                     .map((doc) => Question.fromFirestore(doc))
                     .toList();
 
+                // ブロックした人の質問は出さない
                 final filteredQuestions = questions.where((q) {
+                  if (BlockList.isBlocked(q.userId)) return false;
                   if (keyword.isEmpty) return true;
                   return q.title.contains(keyword) ||
                       q.content.contains(keyword) ||
@@ -837,6 +889,20 @@ class QnaDetailScreen extends StatefulWidget {
 
 class _QnaDetailScreenState extends State<QnaDetailScreen> {
   final answerText = TextEditingController();
+  bool _sending = false;
+
+  late final DocumentReference<Map<String, dynamic>> _questionRef =
+      FirebaseFirestore.instance
+          .collection("questions")
+          .doc(widget.question.id);
+
+  // 質問（編集されたら、すぐに出しなおす）
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _questionStream =
+      _questionRef.snapshots();
+
+  // 回答（1件ずつのデータ。古い順）
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _answerStream =
+      _questionRef.collection("answers").orderBy("createdAt").snapshots();
 
   // マイページのユーザー名を取得するヘルパー
   Future<String> _getCurrentUserName() async {
@@ -855,36 +921,76 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
     return "名前未設定";
   }
 
-  // 回答追加（名前入力欄なし、マイペの名前を自動使用）
+  // 回答を足す（answers/{id} を1件作り、質問の回答の数を1つ増やす）
   Future<void> addAnswer() async {
-    if (answerText.text.isEmpty) return;
+    final text = answerText.text.trim();
+    if (text.isEmpty || _sending) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final currentUserName = await _getCurrentUserName();
+    setState(() => _sending = true);
+    try {
+      final currentUserName = await _getCurrentUserName();
 
-    final newAnswer = Answer(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      userName: currentUserName,
-      text: answerText.text,
-      userId: user.uid,
-    );
+      final batch = FirebaseFirestore.instance.batch();
+      batch.set(_questionRef.collection("answers").doc(), {
+        "userId": user.uid,
+        "userName": currentUserName,
+        "text": text,
+        "createdAt": FieldValue.serverTimestamp(),
+      });
+      batch.update(_questionRef, {"answerCount": FieldValue.increment(1)});
+      await batch.commit();
 
-    widget.question.answers.add(newAnswer);
-    await _updateFirestoreAnswers();
-
-    answerText.clear();
-    setState(() {});
+      answerText.clear();
+    } catch (e) {
+      debugPrint("回答を送れませんでした: $e");
+      if (mounted) await showErrorDialog(context, "回答を送れませんでした。もう一度ためしてください。");
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
-  // 回答削除
+  // 回答を消す（その回答への返信もいっしょに消す）
   Future<void> deleteAnswer(Answer a) async {
-    widget.question.answers.remove(a);
-    await _updateFirestoreAnswers();
-    setState(() {});
+    try {
+      final ref = _questionRef.collection("answers").doc(a.id);
+      final replies = await ref.collection("replies").get();
+
+      final batch = FirebaseFirestore.instance.batch();
+      for (final r in replies.docs) {
+        batch.delete(r.reference);
+      }
+      batch.delete(ref);
+      batch.update(_questionRef, {"answerCount": FieldValue.increment(-1)});
+      await batch.commit();
+    } catch (e) {
+      debugPrint("回答を消せませんでした: $e");
+      if (mounted) await showErrorDialog(context, "回答を消せませんでした。もう一度ためしてください。");
+    }
   }
 
-  // 返信追加（名前入力欄なし、マイペの名前を自動使用）
+  // 古い回答（配列）を消す。配列を書きかえられるのは、質問を書いた人だけ
+  Future<void> _deleteLegacyAnswer(Question q, Answer a) async {
+    final rest = q.answers.where((x) => x != a).map((x) {
+      return {
+        "id": x.id,
+        "userName": x.userName,
+        "text": x.text,
+        "userId": x.userId,
+        "replies": x.replies.map((r) => r.toMap()).toList(),
+      };
+    }).toList();
+
+    try {
+      await _questionRef.update({"answers": rest});
+    } catch (e) {
+      debugPrint("回答を消せませんでした: $e");
+      if (mounted) await showErrorDialog(context, "回答を消せませんでした。もう一度ためしてください。");
+    }
+  }
+
+  // 返信を足す（answers/{回答}/replies/{id} を1件作る）
   Future<void> addReply(Answer a) async {
     final textController = TextEditingController();
     final user = FirebaseAuth.instance.currentUser;
@@ -894,31 +1000,38 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
 
     if (!mounted) return;
 
-    showDialog(
+    await showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text("返信"),
         content: TextField(
           controller: textController,
+          maxLength: 500,
           decoration: const InputDecoration(labelText: "返信内容"),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text("キャンセル"),
           ),
           ElevatedButton(
             onPressed: () async {
-              if (textController.text.isNotEmpty) {
-                a.replies.add(
-                  Reply(
-                    userName: currentUserName,
-                    text: textController.text,
-                    userId: user.uid,
-                  ),
-                );
-                await _updateFirestoreAnswers();
-                if (mounted) setState(() {});
+              final text = textController.text.trim();
+              if (text.isNotEmpty) {
+                try {
+                  await _questionRef
+                      .collection("answers")
+                      .doc(a.id)
+                      .collection("replies")
+                      .add({
+                        "userId": user.uid,
+                        "userName": currentUserName,
+                        "text": text,
+                        "createdAt": FieldValue.serverTimestamp(),
+                      });
+                } catch (e) {
+                  debugPrint("返信を送れませんでした: $e");
+                }
               }
               if (!dialogContext.mounted) return;
               Navigator.pop(dialogContext);
@@ -928,14 +1041,15 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
         ],
       ),
     );
+    // textController は dispose しない（閉じる動きの間も入力欄が使うため。あとは自動で消える）
   }
 
   // 質問編集
-  Future<void> editQuestion() async {
-    final t = TextEditingController(text: widget.question.title);
-    final c = TextEditingController(text: widget.question.content);
+  Future<void> editQuestion(Question q) async {
+    final t = TextEditingController(text: q.title);
+    final c = TextEditingController(text: q.content);
 
-    showDialog(
+    await showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text("質問編集"),
@@ -957,19 +1071,12 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text("キャンセル"),
           ),
           ElevatedButton(
             onPressed: () async {
-              setState(() {
-                widget.question.title = t.text;
-                widget.question.content = c.text;
-              });
-              await FirebaseFirestore.instance
-                  .collection("questions")
-                  .doc(widget.question.id)
-                  .update({"title": t.text, "content": c.text});
+              await _questionRef.update({"title": t.text, "content": c.text});
               if (!dialogContext.mounted) return;
               Navigator.pop(dialogContext);
             },
@@ -980,40 +1087,17 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
     );
   }
 
-  // 質問削除
+  // 質問削除（回答と返信を先に消してから、質問を消す）
   Future<void> deleteQuestion() async {
-    await FirebaseFirestore.instance
-        .collection("questions")
-        .doc(widget.question.id)
-        .delete();
+    try {
+      await deleteQuestionCompletely(_questionRef);
+    } catch (e) {
+      debugPrint("質問を消せませんでした: $e");
+      if (mounted) await showErrorDialog(context, "質問を消せませんでした。もう一度ためしてください。");
+      return;
+    }
     if (!mounted) return;
     Navigator.pop(context);
-  }
-
-  // Firestoreのanswers配列を更新
-  Future<void> _updateFirestoreAnswers() async {
-    final dataToSave = widget.question.answers.map((a) {
-      return {
-        "id": a.id,
-        "userName": a.userName,
-        "text": a.text,
-        "userId": a.userId,
-        "replies": a.replies
-            .map(
-              (r) => {
-                "userName": r.userName,
-                "text": r.text,
-                "userId": r.userId,
-              },
-            )
-            .toList(),
-      };
-    }).toList();
-
-    await FirebaseFirestore.instance
-        .collection("questions")
-        .doc(widget.question.id)
-        .update({"answers": dataToSave});
   }
 
   static const Color _blue = AppColors.primary;
@@ -1023,13 +1107,18 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
     super.initState();
 
     // 送信ボタンの押せる・押せないを、入力に合わせて変える
-    answerText.addListener(() {
-      if (mounted) setState(() {});
-    });
+    answerText.addListener(_refresh);
+    // ブロックした人が変わったら、回答を出しなおす
+    BlockList.ids.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    BlockList.ids.removeListener(_refresh);
     answerText.dispose();
     super.dispose();
   }
@@ -1144,6 +1233,9 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
   Widget _buildAnswerCard(Question q, Answer a, User? currentUser) {
     final bool isMyAnswer = currentUser != null && a.userId == currentUser.uid;
     final bool isAsker = a.userId.isNotEmpty && a.userId == q.userId;
+    final bool isMyQuestion =
+        currentUser != null && q.userId == currentUser.uid;
+    final bool canDelete = a.legacy ? isMyQuestion : isMyAnswer;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1182,19 +1274,37 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                 ),
               ),
 
-              // 自分の回答だけ、削除のメニューを出す
-              if (isMyAnswer)
+              // 自分の回答は削除、ほかの人の回答は報告・ブロック
+              // 古い回答（配列）を消せるのは、質問を書いた人だけ
+              if (canDelete)
                 PopupMenuButton(
                   icon: Icon(
                     Icons.more_horiz_rounded,
                     color: context.pal.muted,
                   ),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: "delete", child: Text("削除")),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: "delete", child: Text("削除")),
+                    if (!isMyAnswer)
+                      const PopupMenuItem(
+                        value: "report",
+                        child: Text("報告・ブロック"),
+                      ),
                   ],
                   onSelected: (v) {
-                    if (v == "delete") deleteAnswer(a);
+                    if (v == "delete") {
+                      a.legacy ? _deleteLegacyAnswer(q, a) : deleteAnswer(a);
+                    }
+                    if (v == "report") _reportAnswer(q, a);
                   },
+                )
+              else if (!isMyAnswer)
+                IconButton(
+                  tooltip: "報告・ブロック",
+                  icon: Icon(
+                    Icons.more_horiz_rounded,
+                    color: context.pal.muted,
+                  ),
+                  onPressed: () => _reportAnswer(q, a),
                 )
               else
                 const SizedBox(height: 40),
@@ -1213,8 +1323,21 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
             ),
           ),
 
-          // 返信（うすい灰色の面にまとめ、少し右に下げる）
-          if (a.replies.isNotEmpty)
+          // 新しい回答の返信（1件ずつのデータ）
+          if (!a.legacy)
+            _AnswerReplies(
+              key: ValueKey("replies_${a.id}"),
+              repliesRef: _questionRef
+                  .collection("answers")
+                  .doc(a.id)
+                  .collection("replies"),
+              questionId: q.id,
+              answerId: a.id,
+              primaryColor: widget.primaryColor,
+            ),
+
+          // 古い回答の返信（うすい灰色の面にまとめ、少し右に下げる）
+          if (a.legacy && a.replies.isNotEmpty)
             Container(
               margin: const EdgeInsets.fromLTRB(12, 10, 10, 0),
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -1225,7 +1348,9 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final r in a.replies)
+                  for (final r in a.replies.where(
+                    (r) => !BlockList.isBlocked(r.userId),
+                  ))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Row(
@@ -1265,34 +1390,79 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
               ),
             ),
 
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => addReply(a),
-              style: TextButton.styleFrom(
-                foregroundColor: _blue,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                minimumSize: const Size(0, 36),
-              ),
-              icon: const Icon(Icons.reply_rounded, size: 18),
-              label: const Text(
-                "返信する",
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          // 古い回答には返信できない（配列は、質問を書いた人しか書きかえられないため）
+          if (a.legacy)
+            const SizedBox(height: 10)
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => addReply(a),
+                style: TextButton.styleFrom(
+                  foregroundColor: _blue,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 36),
+                ),
+                icon: const Icon(Icons.reply_rounded, size: 18),
+                label: const Text(
+                  "返信する",
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
+  // 回答を報告・ブロック
+  void _reportAnswer(Question q, Answer a) {
+    showReportBlockMenu(
+      context,
+      userId: a.userId,
+      userName: a.userName,
+      target: ReportTarget.answer,
+      path: a.legacy
+          ? "questions/${q.id}（answers の id: ${a.id}）"
+          : "questions/${q.id}/answers/${a.id}",
+      text: a.text,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final q = widget.question;
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _questionStream,
+      builder: (context, questionSnap) {
+        final doc = questionSnap.data;
+        final q = (doc != null && doc.exists)
+            ? Question.fromFirestore(doc)
+            : widget.question;
+
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _answerStream,
+          builder: (context, answerSnap) {
+            final newAnswers = (answerSnap.data?.docs ?? []).map(
+              (d) => Answer.fromMap(d.id, d.data()),
+            );
+            // 古い回答（配列）が先、そのあとに新しい回答。ブロックした人の回答は出さない
+            final answers = [
+              ...q.answers,
+              ...newAnswers,
+            ].where((a) => !BlockList.isBlocked(a.userId)).toList();
+
+            return _buildPage(q, answers);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildPage(Question q, List<Answer> answers) {
     final currentUser = FirebaseAuth.instance.currentUser;
     final bool isMyQuestion =
         currentUser != null && q.userId == currentUser.uid;
-    final canSend = answerText.text.isNotEmpty;
+    final canSend = answerText.text.trim().isNotEmpty && !_sending;
 
     return Scaffold(
       backgroundColor: context.pal.page,
@@ -1317,9 +1487,22 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                 PopupMenuItem(value: "delete", child: Text("質問を削除")),
               ],
               onSelected: (v) {
-                if (v == "edit") editQuestion();
+                if (v == "edit") editQuestion(q);
                 if (v == "delete") deleteQuestion();
               },
+            )
+          else
+            IconButton(
+              tooltip: "報告・ブロック",
+              icon: const Icon(Icons.more_vert),
+              onPressed: () => showReportBlockMenu(
+                context,
+                userId: q.userId,
+                userName: q.userName,
+                target: ReportTarget.question,
+                path: "questions/${q.id}",
+                text: "${q.title}\n${q.content}",
+              ),
             ),
         ],
       ),
@@ -1341,7 +1524,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                   Padding(
                     padding: const EdgeInsets.only(left: 2, bottom: 8),
                     child: Text(
-                      "回答 ${q.answers.length}件",
+                      "回答 ${answers.length}件",
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -1350,7 +1533,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                     ),
                   ),
 
-                  if (q.answers.isEmpty)
+                  if (answers.isEmpty)
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       decoration: _cardDecoration(),
@@ -1381,7 +1564,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                       ),
                     )
                   else
-                    for (final a in q.answers)
+                    for (final a in answers)
                       _buildAnswerCard(q, a, currentUser),
                 ],
               ),
@@ -1461,6 +1644,148 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// =========================
+// 回答についた返信（1件ずつのデータ。古い順）
+// ・自分の返信は、長押しで消せる。ほかの人の返信は、長押しで報告・ブロック
+// ・ブロックした人の返信は出さない
+// =========================
+
+class _AnswerReplies extends StatefulWidget {
+  final CollectionReference<Map<String, dynamic>> repliesRef;
+  final String questionId;
+  final String answerId;
+  final Color primaryColor;
+
+  const _AnswerReplies({
+    super.key,
+    required this.repliesRef,
+    required this.questionId,
+    required this.answerId,
+    required this.primaryColor,
+  });
+
+  @override
+  State<_AnswerReplies> createState() => _AnswerRepliesState();
+}
+
+class _AnswerRepliesState extends State<_AnswerReplies> {
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _stream = widget
+      .repliesRef
+      .orderBy("createdAt")
+      .snapshots();
+
+  Future<void> _onLongPress(Reply r) async {
+    final me = FirebaseAuth.instance.currentUser?.uid;
+
+    if (r.userId != me) {
+      await showReportBlockMenu(
+        context,
+        userId: r.userId,
+        userName: r.userName,
+        target: ReportTarget.reply,
+        path:
+            "questions/${widget.questionId}/answers/${widget.answerId}/replies/${r.id}",
+        text: r.text,
+      );
+      return;
+    }
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        content: const Text("この返信を削除しますか？"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text("キャンセル"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text("削除", style: TextStyle(color: Color(0xFFE5484D))),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      await widget.repliesRef.doc(r.id).delete();
+    } catch (e) {
+      debugPrint("返信を消せませんでした: $e");
+      if (mounted) await showErrorDialog(context, "返信を消せませんでした。もう一度ためしてください。");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final replies = (snapshot.data?.docs ?? [])
+            .map((d) => Reply.fromMap(d.data(), id: d.id))
+            .where((r) => !BlockList.isBlocked(r.userId))
+            .toList();
+
+        if (replies.isEmpty) return const SizedBox.shrink();
+
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 10, 10, 0),
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+          decoration: BoxDecoration(
+            color: context.pal.field,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final r in replies)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onLongPress: () => _onLongPress(r),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        UserIcon(
+                          userId: r.userId,
+                          userName: r.userName,
+                          radius: 11,
+                          primaryColor: widget.primaryColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: "${r.userName}  ",
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                TextSpan(text: r.text),
+                              ],
+                            ),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.5,
+                              color: context.pal.text,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
