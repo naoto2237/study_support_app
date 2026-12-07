@@ -11,6 +11,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'dart:async';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' as app; // ← 'app' という名前のあだ名を付ける
@@ -223,9 +224,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = isDark ? const Color(0xFF121212) : AppColors.background;
+    final bgColor = context.pal.page;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white : Colors.black87;
 
@@ -512,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         const Icon(
                           Icons.flag_rounded,
                           size: 17,
-                          color: Color(0xFFFF2D55),
+                          color: AppColors.red,
                         ),
                         const SizedBox(width: 4),
                         Text(

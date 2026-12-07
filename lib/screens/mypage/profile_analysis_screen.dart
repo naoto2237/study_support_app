@@ -27,6 +27,8 @@ class ProfileAnalysisScreen extends StatelessWidget {
       backgroundColor: context.pal.page,
 
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         backgroundColor: context.pal.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -38,15 +40,12 @@ class ProfileAnalysisScreen extends StatelessWidget {
           },
         ),
 
-        title: Transform.translate(
-          offset: const Offset(-19, 0),
-          child: Text(
-            'プロフィール分析',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: context.pal.text,
-            ),
+        title: Text(
+          'プロフィール分析',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: context.pal.text,
           ),
         ),
       ),

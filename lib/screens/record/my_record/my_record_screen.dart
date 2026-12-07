@@ -799,11 +799,9 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDark
-        ? const Color(0xFF121212)
-        : AppColors.background;
+    final backgroundColor = context.pal.page;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white : Colors.black87;
 

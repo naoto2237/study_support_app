@@ -325,10 +325,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 ),
 
                 ListTile(
-                  leading: const Icon(Icons.delete_outline, color: Colors.red),
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.red,
+                  ),
                   title: const Text(
                     "アイコンを削除",
-                    style: TextStyle(color: Colors.red),
+                    style: TextStyle(color: AppColors.red),
                   ),
                   onTap: () {
                     Navigator.pop(context, "delete");
@@ -535,6 +538,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       backgroundColor: context.pal.card,
 
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         backgroundColor: context.pal.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -582,7 +587,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               Center(
                 child: Text(
                   _saveError!,
-                  style: const TextStyle(fontSize: 13, color: Colors.redAccent),
+                  style: const TextStyle(fontSize: 13, color: AppColors.red),
                 ),
               ),
               const SizedBox(height: 16),
@@ -749,10 +754,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 padding: const EdgeInsets.only(left: 4),
                 child: Text(
                   _userIdError!,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Colors.redAccent,
-                  ),
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.red),
                 ),
               ),
             ],

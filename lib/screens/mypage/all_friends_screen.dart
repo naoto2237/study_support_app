@@ -29,6 +29,8 @@ class AllFriendsScreen extends StatelessWidget {
       backgroundColor: p.page,
 
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -40,15 +42,12 @@ class AllFriendsScreen extends StatelessWidget {
           },
         ),
 
-        title: Transform.translate(
-          offset: const Offset(-19, 0),
-          child: Text(
-            '友達',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: p.text,
-            ),
+        title: Text(
+          '友達',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: p.text,
           ),
         ),
       ),

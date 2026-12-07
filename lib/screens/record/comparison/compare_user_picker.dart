@@ -359,10 +359,7 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
                 padding: const EdgeInsets.fromLTRB(22, 8, 20, 0),
                 child: Text(
                   _searchError!,
-                  style: const TextStyle(
-                    color: Color(0xFFE5534B),
-                    fontSize: 12.5,
-                  ),
+                  style: const TextStyle(color: AppColors.red, fontSize: 12.5),
                 ),
               ),
 

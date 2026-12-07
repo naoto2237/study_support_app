@@ -9,6 +9,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/ai_support/ai_history_chat_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -23,7 +24,7 @@ class AiHistoryScreen extends StatefulWidget {
 
 class _AiHistoryScreenState extends State<AiHistoryScreen> {
   static const Color _blue = AppColors.primary;
-  static const Color _red = Color(0xFFE53935);
+  static const Color _red = AppColors.red;
 
   // 選択の状態か
   bool _isSelecting = false;
@@ -84,7 +85,7 @@ class _AiHistoryScreenState extends State<AiHistoryScreen> {
   // =========================================================
   Future<bool> _confirmDelete(int count) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
     final textColor = isDark ? Colors.white70 : Colors.black87;
 
     final result = await showDialog<bool>(
@@ -190,9 +191,9 @@ class _AiHistoryScreenState extends State<AiHistoryScreen> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = isDark ? const Color(0xFF121212) : AppColors.background;
+    final bgColor = context.pal.page;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white70 : Colors.black87;
 
@@ -210,6 +211,8 @@ class _AiHistoryScreenState extends State<AiHistoryScreen> {
         backgroundColor: bgColor,
 
         appBar: AppBar(
+          // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+          titleSpacing: 0,
           backgroundColor: cardColor,
           elevation: 0,
           surfaceTintColor: Colors.transparent,

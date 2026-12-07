@@ -10,6 +10,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/link/user_profile_screen.dart';
@@ -77,10 +78,10 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF121212) : AppColors.background;
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final bgColor = context.pal.page;
+    final cardColor = context.pal.card;
     final textColor = isDark ? Colors.white70 : Colors.black87;
-    final fieldColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final fieldColor = context.pal.card;
     final hintColor = isDark ? Colors.white38 : Colors.black38;
 
     // 丸い入力欄の枠（ふだんは薄い線、入力中は青い線）
@@ -322,7 +323,7 @@ class UserList extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white70 : Colors.black87;
 

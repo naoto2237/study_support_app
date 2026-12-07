@@ -369,7 +369,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
   // ==============================================================
 
   // 曜日ごとの色（土曜は青、日曜は赤、それ以外は黒）
-  static const Color _sundayRed = Color(0xFFE53935);
+  static const Color _sundayRed = AppColors.red;
 
   Color _dayColor(int index) {
     if (index == 6) return _sundayRed;
@@ -452,15 +452,12 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
           },
         ),
 
-        title: Transform.translate(
-          offset: const Offset(-2, 0),
-          child: Text(
-            '曜日ごとの目標設定',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: context.pal.text,
-            ),
+        title: Text(
+          '曜日ごとの目標設定',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: context.pal.text,
           ),
         ),
       ),

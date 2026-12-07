@@ -11,6 +11,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/record/comparison/comparison_chart_section.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -535,7 +536,7 @@ class _ComparisonResultSectionState extends State<ComparisonResultSection> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white : const Color(0xFF202124);
 
@@ -766,7 +767,7 @@ class _ComparisonResultSectionState extends State<ComparisonResultSection> {
     if (!isLoadingPartner && partnerStudySeconds == null) {
       return Text(
         "${partner.name}さんの記録を読み込めませんでした",
-        style: const TextStyle(color: Color(0xFFE5534B), fontSize: 13),
+        style: const TextStyle(color: AppColors.red, fontSize: 13),
       );
     }
 
@@ -805,9 +806,7 @@ class _ComparisonResultSectionState extends State<ComparisonResultSection> {
     final maxSeconds = mySeconds > averageSeconds ? mySeconds : averageSeconds;
 
     // 相手より多いときは青、少ないときは赤
-    final differenceColor = difference >= 0
-        ? AppColors.primary
-        : const Color(0xFFE5534B);
+    final differenceColor = difference >= 0 ? AppColors.primary : AppColors.red;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 
 import 'package:study_support_app/screens/start/welcome_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -36,10 +37,8 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : AppColors.background,
+      backgroundColor: context.pal.page,
       body: const Center(
         child: CircularProgressIndicator(color: AppColors.primary),
       ),

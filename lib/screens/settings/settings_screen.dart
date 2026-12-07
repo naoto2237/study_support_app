@@ -44,7 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSavingMessages = false;
 
   // ログアウトなど、危ない操作の赤
-  static const Color _red = Color(0xFFE53935);
+  static const Color _red = AppColors.red;
 
   @override
   void initState() {
@@ -625,15 +625,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return Scaffold(
           backgroundColor: p.page,
           appBar: AppBar(
-            title: Transform.translate(
-              offset: const Offset(-18, 0),
-              child: Text(
-                '設定',
-                style: TextStyle(
-                  color: p.text,
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                ),
+            // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+            titleSpacing: 0,
+            title: Text(
+              '設定',
+              style: TextStyle(
+                color: p.text,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
               ),
             ),
             centerTitle: false,

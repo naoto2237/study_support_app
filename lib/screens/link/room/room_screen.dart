@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 
 import 'package:study_support_app/screens/link/room/create_tab/create_room_tab.dart';
 import 'package:study_support_app/screens/link/room/search_tab/search_room_tab.dart';
@@ -20,18 +21,18 @@ class RoomScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
     final textColor = isDark ? Colors.white70 : Colors.black;
     final unselectedLabelColor = isDark ? Colors.white54 : Colors.black45;
 
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: isDark
-            ? const Color(0xFF121212)
-            : AppColors.background,
+        backgroundColor: context.pal.page,
 
         appBar: AppBar(
+          // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+          titleSpacing: 0,
           backgroundColor: cardColor,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
@@ -43,15 +44,12 @@ class RoomScreen extends StatelessWidget {
               Navigator.pop(context);
             },
           ),
-          title: Transform.translate(
-            offset: const Offset(-19, 0),
-            child: Text(
-              "ルーム",
-              style: TextStyle(
-                color: textColor,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
+          title: Text(
+            "ルーム",
+            style: TextStyle(
+              color: textColor,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
             ),
           ),
 

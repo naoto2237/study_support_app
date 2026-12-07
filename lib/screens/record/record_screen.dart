@@ -9,6 +9,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -112,9 +113,7 @@ class _RecordScreenState extends State<RecordScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: isDark
-            ? const Color(0xFF121212)
-            : AppColors.background,
+        backgroundColor: context.pal.page,
 
         // ========================================================
         // AppBar
@@ -155,7 +154,7 @@ class _RecordScreenState extends State<RecordScreen> {
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
             child: Container(
-              color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              color: context.pal.card,
               child: TabBar(
                 // 選んだタブの下線は、タブの幅いっぱいの長い線にする
                 indicatorSize: TabBarIndicatorSize.tab,

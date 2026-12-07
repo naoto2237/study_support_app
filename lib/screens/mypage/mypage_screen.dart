@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -95,9 +96,7 @@ class _MypageScreenState extends State<MypageScreen> {
   // ページの色（ほかの画面と同じ、うすい灰色。暗い画面では黒に近い色）
   // その上に白いカードを並べる
   Color _pageColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF121212)
-        : AppColors.background;
+    return context.pal.page;
   }
 
   // 上の帯（スクロールしたときに出る）の文字とアイコンの色
