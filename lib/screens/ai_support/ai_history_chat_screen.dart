@@ -224,6 +224,8 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
         backgroundColor: context.pal.page,
 
         appBar: AppBar(
+          // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+          titleSpacing: 0,
           leadingWidth: 56,
           // デフォルトは56
           leading: IconButton(
@@ -233,15 +235,12 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
             },
           ),
 
-          title: Transform.translate(
-            offset: const Offset(-19, 0),
-            child: Text(
-              "AIサポート",
-              style: TextStyle(
-                color: context.pal.text,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
+          title: Text(
+            "AIサポート",
+            style: TextStyle(
+              color: context.pal.text,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
             ),
           ),
           centerTitle: false,

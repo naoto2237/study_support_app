@@ -160,20 +160,19 @@ class _ChatListScreenState extends State<ChatListScreen>
       backgroundColor: p.page,
 
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         centerTitle: false,
         backgroundColor: p.card,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
 
-        title: Transform.translate(
-          offset: const Offset(-19, 0),
-          child: Text(
-            "チャット",
-            style: TextStyle(
-              color: p.text,
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-            ),
+        title: Text(
+          "チャット",
+          style: TextStyle(
+            color: p.text,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
           ),
         ),
         iconTheme: IconThemeData(color: p.text),

@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/record/comparison/comparison_result_section.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -117,11 +118,9 @@ class _ComparisonScreenState extends State<ComparisonScreen>
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDark
-        ? const Color(0xFF121212)
-        : AppColors.background;
+    final backgroundColor = context.pal.page;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white : const Color(0xFF202124);
 

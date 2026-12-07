@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
 import 'package:study_support_app/screens/link/room/room_card_body.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
 import 'package:study_support_app/services/firestore_cleanup.dart';
@@ -146,7 +147,7 @@ class RoomCard extends StatelessWidget {
 
       // ルームを開く（確かめてから入る）
       onTap: () async {
-        final result = await _confirm(
+        final result = await showConfirmDialog(
           context,
           title: "ルームに入る",
           message: "「$title」に入りますか？",
@@ -167,7 +168,7 @@ class RoomCard extends StatelessWidget {
         onSelected: (value) async {
           if (value != "delete") return;
 
-          final result = await _confirm(
+          final result = await showConfirmDialog(
             context,
             title: "ルームを削除",
             message: "「$title」を削除しますか？",
@@ -194,48 +195,4 @@ class RoomCard extends StatelessWidget {
       ),
     );
   }
-}
-
-// 確かめる小さな画面（ほかの画面のダイアログと同じ形）
-Future<bool?> _confirm(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String okText,
-  Color okColor = AppColors.primary,
-}) {
-  final p = context.pal;
-
-  return showDialog<bool>(
-    context: context,
-    builder: (dialogContext) {
-      return AlertDialog(
-        backgroundColor: p.card,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: p.text,
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Text(message, style: TextStyle(color: p.text, fontSize: 14)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text("キャンセル", style: TextStyle(color: p.secondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              okText,
-              style: TextStyle(color: okColor, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }

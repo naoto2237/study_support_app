@@ -13,6 +13,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/screens/notification/notification_screen.dart';
 
 class NotificationBellButton extends StatefulWidget {
@@ -130,7 +131,7 @@ class CountBadge extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFE53935),
+        color: AppColors.red,
         borderRadius: BorderRadius.circular(9),
         border: Border.all(color: borderColor, width: 1.5),
       ),

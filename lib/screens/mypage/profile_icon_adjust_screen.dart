@@ -165,6 +165,8 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
       // AppBar
       // ==================================================
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         backgroundColor: context.pal.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,

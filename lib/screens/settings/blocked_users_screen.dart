@@ -40,7 +40,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('やめる', style: TextStyle(color: p.secondary)),
+            child: Text('キャンセル', style: TextStyle(color: p.secondary)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -71,9 +71,11 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     return Scaffold(
       backgroundColor: p.page,
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         title: const Text(
           'ブロックした人',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
         ),
         elevation: 0,
         scrolledUnderElevation: 0,

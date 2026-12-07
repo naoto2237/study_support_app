@@ -110,6 +110,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
       backgroundColor: p.page,
 
       appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -121,15 +123,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
           },
         ),
 
-        title: Transform.translate(
-          offset: const Offset(-19, 0),
-          child: Text(
-            '通知',
-            style: TextStyle(
-              color: p.text,
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-            ),
+        title: Text(
+          '通知',
+          style: TextStyle(
+            color: p.text,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),

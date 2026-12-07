@@ -14,6 +14,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 class RoomNoteEditScreen extends StatefulWidget {
@@ -180,7 +181,8 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
   // ============================================================
 
   Future<void> _confirmDelete() async {
-    final ok = await _confirm(
+    final ok = await showConfirmDialog(
+      context,
       title: 'ノートを削除',
       message: 'このノートを削除しますか？\n削除すると元にもどせません。',
       okText: '削除',
@@ -211,7 +213,8 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
   // ============================================================
 
   Future<void> _confirmLeave() async {
-    final ok = await _confirm(
+    final ok = await showConfirmDialog(
+      context,
       title: '保存しないで戻る',
       message: '書きかえた内容は保存されません。戻りますか？',
       okText: '戻る',
@@ -228,49 +231,6 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
   // ============================================================
   // 小さな画面
   // ============================================================
-
-  Future<bool?> _confirm({
-    required String title,
-    required String message,
-    required String okText,
-    Color okColor = AppColors.primary,
-  }) {
-    final p = context.pal;
-
-    return showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: p.card,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: p.text,
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Text(
-          message,
-          style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('キャンセル', style: TextStyle(color: p.secondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              okText,
-              style: TextStyle(color: okColor, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   void _showMessage(String message) {
     final p = context.pal;

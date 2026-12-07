@@ -19,6 +19,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/theme/app_colors.dart';
@@ -452,7 +453,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white : const Color(0xFF202124);
 
@@ -990,7 +991,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
               if (selectedPeriod == 0 && index == 5) {
                 labelColor = AppColors.primary;
               } else if (selectedPeriod == 0 && index == 6) {
-                labelColor = const Color(0xFFE5534B);
+                labelColor = AppColors.red;
               }
 
               return Padding(

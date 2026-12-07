@@ -19,6 +19,7 @@ import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/notification/notification_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/services/firestore_cleanup.dart';
 import 'package:study_support_app/screens/safety/report_block_menu.dart';
@@ -26,6 +27,25 @@ import 'package:study_support_app/screens/safety/report_block_menu.dart';
 // =========================
 // モデル
 // =========================
+
+// 投稿日時の表示（今日：17:06、昨日：昨日、今年：11/3、去年以前：2025/11/3）
+String qnaTimeText(DateTime? date) {
+  if (date == null) return "たった今";
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(date.year, date.month, date.day);
+  final diff = today.difference(day).inDays;
+
+  if (diff == 0) {
+    final h = date.hour.toString().padLeft(2, "0");
+    final m = date.minute.toString().padLeft(2, "0");
+    return "$h:$m";
+  }
+  if (diff == 1) return "昨日";
+  if (date.year == now.year) return "${date.month}/${date.day}";
+  return "${date.year}/${date.month}/${date.day}";
+}
 
 class Reply {
   // 1件ずつのデータになってからの返信の ID（古い返信は空）
@@ -65,6 +85,8 @@ class Answer {
   List<Reply> replies;
   // 古い質問の answers（配列）に入っている回答か（表示するだけ）
   bool legacy;
+  // 回答した日時（古い回答と、保存される前は null）
+  DateTime? createdAt;
 
   Answer({
     required this.id,
@@ -73,6 +95,7 @@ class Answer {
     required this.userId,
     List<Reply>? replies,
     this.legacy = false,
+    this.createdAt,
   }) : replies = replies ?? [];
 
   factory Answer.fromMap(
@@ -92,6 +115,9 @@ class Answer {
       userId: map["userId"] ?? "",
       replies: parsedReplies,
       legacy: legacy,
+      createdAt: map["createdAt"] is Timestamp
+          ? (map["createdAt"] as Timestamp).toDate()
+          : null,
     );
   }
 }
@@ -130,25 +156,8 @@ class Question {
     return content.trim().split("\n").first;
   }
 
-  // 投稿日時の表示（今日：17:06、昨日：昨日、今年：11/3、去年以前：2025/11/3）
-  String get postedAtText {
-    final date = createdAt;
-    if (date == null) return "たった今";
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(date.year, date.month, date.day);
-    final diff = today.difference(day).inDays;
-
-    if (diff == 0) {
-      final h = date.hour.toString().padLeft(2, "0");
-      final m = date.minute.toString().padLeft(2, "0");
-      return "$h:$m";
-    }
-    if (diff == 1) return "昨日";
-    if (date.year == now.year) return "${date.month}/${date.day}";
-    return "${date.year}/${date.month}/${date.day}";
-  }
+  // 投稿日時の表示
+  String get postedAtText => qnaTimeText(createdAt);
 
   // タイトルの下に出す本文（タイトルがない古い質問は、内容の2行目以降）
   String get previewBody {
@@ -394,23 +403,35 @@ class _QnaListScreenState extends State<QnaListScreen> {
                 // ------------------------------------------
                 Padding(
                   padding: const EdgeInsets.only(right: 4),
-                  child: Text(
-                    q.displayTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      height: 1.45,
-                      fontWeight: FontWeight.bold,
-                      color: context.pal.text,
-                    ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: QaMark(letter: "Q", size: 22),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          q.displayTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.45,
+                            fontWeight: FontWeight.bold,
+                            color: context.pal.text,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 
                 if (q.previewBody.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsets.only(left: 30, right: 4),
                     child: Text(
                       q.previewBody,
                       maxLines: 2,
@@ -430,6 +451,8 @@ class _QnaListScreenState extends State<QnaListScreen> {
                 // 下：回答の数（回答があるときは青）
                 // ------------------------------------------
                 Container(
+                  // 本文と左をそろえる
+                  margin: const EdgeInsets.only(left: 30),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 4,
@@ -437,7 +460,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
                   decoration: BoxDecoration(
                     color: hasAnswer
                         ? context.pal.primarySoft
-                        : const Color(0xFFF2F3F5),
+                        : context.pal.field,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -450,7 +473,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        "回答 $answerCount件",
+                        hasAnswer ? "回答 $answerCount件" : "回答募集中",
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -849,7 +872,9 @@ class _QnaPostScreenState extends State<QnaPostScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _blue,
                     foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFFE3E7EC),
+                    disabledBackgroundColor: context.pal.isDark
+                        ? Colors.white12
+                        : const Color(0xFFE3E7EC),
                     disabledForegroundColor: context.pal.muted,
                     elevation: 0,
                     // 両端が丸いボタン
@@ -953,6 +978,9 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
 
   // 回答を消す（その回答への返信もいっしょに消す）
   Future<void> deleteAnswer(Answer a) async {
+    if (!await _confirmDelete("回答を削除", "この回答を削除しますか？\nついている返信も消えます。")) {
+      return;
+    }
     try {
       final ref = _questionRef.collection("answers").doc(a.id);
       final replies = await ref.collection("replies").get();
@@ -972,6 +1000,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
 
   // 古い回答（配列）を消す。配列を書きかえられるのは、質問を書いた人だけ
   Future<void> _deleteLegacyAnswer(Question q, Answer a) async {
+    if (!await _confirmDelete("回答を削除", "この回答を削除しますか？")) return;
     final rest = q.answers.where((x) => x != a).map((x) {
       return {
         "id": x.id,
@@ -1000,21 +1029,37 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
 
     if (!mounted) return;
 
+    final p = context.pal;
     await showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text("返信"),
+        backgroundColor: p.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          "${a.userName} さんに返信",
+          style: TextStyle(
+            color: p.text,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         content: TextField(
           controller: textController,
+          autofocus: true,
           maxLength: 500,
-          decoration: const InputDecoration(labelText: "返信内容"),
+          minLines: 1,
+          maxLines: 5,
+          cursorColor: _blue,
+          style: TextStyle(color: p.text, fontSize: 15),
+          decoration: dialogFieldDecoration(context, "返信を入力"),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text("キャンセル"),
+            child: Text("キャンセル", style: TextStyle(color: p.secondary)),
           ),
-          ElevatedButton(
+          TextButton(
             onPressed: () async {
               final text = textController.text.trim();
               if (text.isNotEmpty) {
@@ -1036,7 +1081,10 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
               if (!dialogContext.mounted) return;
               Navigator.pop(dialogContext);
             },
-            child: const Text("送信"),
+            child: const Text(
+              "送信",
+              style: TextStyle(color: _blue, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -1049,46 +1097,92 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
     final t = TextEditingController(text: q.title);
     final c = TextEditingController(text: q.content);
 
+    final p = context.pal;
+    final fieldStyle = TextStyle(color: p.text, fontSize: 15);
     await showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text("質問編集"),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: t,
-              maxLength: 40,
-              decoration: const InputDecoration(labelText: "タイトル"),
-            ),
-            TextField(
-              controller: c,
-              minLines: 2,
-              maxLines: 6,
-              decoration: const InputDecoration(labelText: "質問の内容"),
-            ),
-          ],
+        backgroundColor: p.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          "質問を編集",
+          style: TextStyle(
+            color: p.text,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: t,
+                maxLength: 40,
+                cursorColor: _blue,
+                style: fieldStyle,
+                decoration: dialogFieldDecoration(context, "タイトル"),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: c,
+                minLines: 3,
+                maxLines: 8,
+                cursorColor: _blue,
+                style: fieldStyle,
+                decoration: dialogFieldDecoration(context, "質問の内容"),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text("キャンセル"),
+            child: Text("キャンセル", style: TextStyle(color: p.secondary)),
           ),
-          ElevatedButton(
+          TextButton(
             onPressed: () async {
-              await _questionRef.update({"title": t.text, "content": c.text});
+              // タイトルと内容のどちらかが空なら、保存しない（投稿のときと同じ）
+              if (t.text.trim().isEmpty || c.text.trim().isEmpty) return;
+              try {
+                await _questionRef.update({
+                  "title": t.text.trim(),
+                  "content": c.text,
+                });
+              } catch (e) {
+                debugPrint("質問を保存できませんでした: $e");
+              }
               if (!dialogContext.mounted) return;
               Navigator.pop(dialogContext);
             },
-            child: const Text("保存"),
+            child: const Text(
+              "保存",
+              style: TextStyle(color: _blue, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
     );
   }
 
+  // 削除してよいか、たしかめる
+  Future<bool> _confirmDelete(String title, String message) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      okText: "削除",
+      okColor: AppColors.red,
+    );
+    return ok == true && mounted;
+  }
+
   // 質問削除（回答と返信を先に消してから、質問を消す）
   Future<void> deleteQuestion() async {
+    if (!await _confirmDelete("質問を削除", "この質問を削除しますか？\nついている回答と返信も消えます。")) {
+      return;
+    }
     try {
       await deleteQuestionCompletely(_questionRef);
     } catch (e) {
@@ -1157,7 +1251,13 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
   Widget _buildQuestionCard(Question q) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: _cardDecoration(),
+      // 回答のカードと見分けられるよう、枠をうすい青にする
+      decoration: _cardDecoration().copyWith(
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1199,26 +1299,47 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
             ],
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          Text(
-            q.displayTitle,
-            style: TextStyle(
-              fontSize: 18,
-              height: 1.45,
-              fontWeight: FontWeight.bold,
-              color: context.pal.text,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: QaMark(letter: "Q", size: 24),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  q.displayTitle,
+                  style: TextStyle(
+                    fontSize: 18,
+                    height: 1.45,
+                    fontWeight: FontWeight.bold,
+                    color: context.pal.text,
+                  ),
+                ),
+              ),
+            ],
           ),
 
           if (q.previewBody.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              q.previewBody,
-              style: TextStyle(
-                fontSize: 15,
-                height: 1.65,
-                color: context.pal.text,
+            const SizedBox(height: 10),
+            // 内容は、うすい面の上に（タイトルと分けて読みやすく）
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: context.pal.field,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                q.previewBody,
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.65,
+                  color: context.pal.text,
+                ),
               ),
             ),
           ],
@@ -1270,6 +1391,15 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                       ),
                     ),
                     if (isAsker) ...[const SizedBox(width: 6), _askerBadge()],
+                    if (!a.legacy) ...[
+                      Text(
+                        "  ・  ${qnaTimeText(a.createdAt)}",
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.pal.muted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1475,7 +1605,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
         scrolledUnderElevation: 0,
         titleSpacing: 0,
         title: const Text(
-          "詳細",
+          "質問",
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -1522,14 +1652,20 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                   const SizedBox(height: 20),
 
                   Padding(
-                    padding: const EdgeInsets.only(left: 2, bottom: 8),
-                    child: Text(
-                      "回答 ${answers.length}件",
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: context.pal.text,
-                      ),
+                    padding: const EdgeInsets.only(left: 2, bottom: 10),
+                    child: Row(
+                      children: [
+                        const QaMark(letter: "A", size: 22),
+                        const SizedBox(width: 8),
+                        Text(
+                          "回答 ${answers.length}件",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: context.pal.text,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
 
@@ -1621,7 +1757,11 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
                     child: Material(
-                      color: canSend ? _blue : const Color(0xFFE3E7EC),
+                      color: canSend
+                          ? _blue
+                          : (context.pal.isDark
+                                ? Colors.white12
+                                : const Color(0xFFE3E7EC)),
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
@@ -1694,21 +1834,12 @@ class _AnswerRepliesState extends State<_AnswerReplies> {
       return;
     }
 
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        content: const Text("この返信を削除しますか？"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text("キャンセル"),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text("削除", style: TextStyle(color: Color(0xFFE5484D))),
-          ),
-        ],
-      ),
+    final ok = await showConfirmDialog(
+      context,
+      title: "返信を削除",
+      message: "この返信を削除しますか？",
+      okText: "削除",
+      okColor: AppColors.red,
     );
     if (ok != true) return;
 
@@ -1786,6 +1917,40 @@ class _AnswerRepliesState extends State<_AnswerReplies> {
           ),
         );
       },
+    );
+  }
+}
+
+// =========================
+// Q・A の印（Q：青い四角に白い字 / A：うすい青に青い字）
+// =========================
+
+class QaMark extends StatelessWidget {
+  final String letter;
+  final double size;
+
+  const QaMark({super.key, required this.letter, this.size = 22});
+
+  @override
+  Widget build(BuildContext context) {
+    final isQ = letter == "Q";
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isQ ? AppColors.primary : context.pal.primarySoft,
+        borderRadius: BorderRadius.circular(size * 0.3),
+      ),
+      child: Text(
+        letter,
+        style: TextStyle(
+          fontSize: size * 0.6,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          color: isQ ? Colors.white : AppColors.primary,
+        ),
+      ),
     );
   }
 }

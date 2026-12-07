@@ -10,6 +10,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/data/profile_options.dart';
 
 import 'package:study_support_app/screens/link/room/create_tab/room_making_screen.dart';
@@ -23,7 +24,7 @@ class CreateRoomTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = isDark ? const Color(0xFF121212) : AppColors.background;
+    final bgColor = context.pal.page;
 
     final textColor = isDark ? Colors.white70 : Colors.black87;
 
@@ -151,7 +152,7 @@ class _MyRoomList extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white70 : Colors.black87;
 

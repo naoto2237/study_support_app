@@ -81,7 +81,7 @@ class StudyRecordRow extends StatelessWidget {
 
   // 土日の色（グラフの日付の色と合わせる）
   static const _saturdayColor = AppColors.primary;
-  static const _sundayColor = Color(0xFFE53935);
+  static const _sundayColor = AppColors.red;
 
   bool _isToday(DateTime date) {
     final now = DateTime.now();

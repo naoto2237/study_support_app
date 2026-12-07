@@ -39,7 +39,7 @@ const _reasons = [
   'その他',
 ];
 
-const _red = Color(0xFFE5484D);
+const _red = AppColors.red;
 
 // userId: 相手 / target・path・text: 報告する投稿（プロフィールなら user だけでよい）
 Future<void> showReportBlockMenu(
@@ -162,7 +162,7 @@ Future<void> confirmBlock(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: Text('やめる', style: TextStyle(color: p.secondary)),
+          child: Text('キャンセル', style: TextStyle(color: p.secondary)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, true),
@@ -239,7 +239,7 @@ Future<void> _report(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('やめる', style: TextStyle(color: p.secondary)),
+            child: Text('キャンセル', style: TextStyle(color: p.secondary)),
           ),
           TextButton(
             onPressed: reason == null

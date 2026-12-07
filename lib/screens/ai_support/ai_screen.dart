@@ -284,7 +284,7 @@ class _AiScreenState extends State<AiScreen> {
               : null,
 
           title: Transform.translate(
-            offset: Offset(_hasStartedChat ? -19 : 0, 0),
+            offset: Offset(_hasStartedChat ? -16 : 0, 0),
             child: Text(
               "AIサポート",
               style: TextStyle(
@@ -440,7 +440,7 @@ class _AiScreenState extends State<AiScreen> {
   // 質問例の一覧（押すと入力欄に文章が入る）
   // ==============================================================
   Widget _buildQuestionList(bool isDark) {
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
     final borderColor = isDark ? Colors.grey.shade800 : AppColors.border;
     final dividerColor = isDark ? Colors.grey.shade800 : AppColors.divider;
 

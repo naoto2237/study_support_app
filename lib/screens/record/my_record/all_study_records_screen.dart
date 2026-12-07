@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
@@ -154,7 +155,6 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
     );
   }
 
-
   // 記録を月ごとに分ける（新しい月が上）
   List<MapEntry<String, List<Map<String, dynamic>>>> _groupByMonth(
     List<Map<String, dynamic>> records,
@@ -173,21 +173,18 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
   Widget _buildScreen(List<Map<String, dynamic>> records) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDark
-        ? const Color(0xFF121212)
-        : AppColors.background;
+    final backgroundColor = context.pal.page;
 
     final months = _groupByMonth(records);
 
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
-        title: Transform.translate(
-          offset: const Offset(-18, 0),
-          child: const Text(
-            "学習記録の一覧",
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
+        title: const Text(
+          "学習記録の一覧",
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
         ),
         backgroundColor: widget.cardColor,
         foregroundColor: widget.textColor,

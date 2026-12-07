@@ -21,6 +21,7 @@ import 'package:study_support_app/services/timer_service.dart';
 import 'package:study_support_app/services/study_timer_remote.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 
 // ================================================================
 // 学習タイマー
@@ -925,7 +926,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                   duration: const Duration(milliseconds: 200),
                   child: _badge(
                     children: const [
-                      Icon(Icons.circle, size: 8, color: Color(0xFFFF5A7A)),
+                      Icon(Icons.circle, size: 8, color: AppColors.red),
                       SizedBox(width: 5),
                       Text(
                         "計測中",
@@ -1078,7 +1079,9 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
       width: active ? 14 : 6,
       height: 6,
       decoration: BoxDecoration(
-        color: active ? AppColors.primary : AppColors.border,
+        color: active
+            ? AppColors.primary
+            : (context.pal.isDark ? Colors.white24 : AppColors.border),
         borderRadius: BorderRadius.circular(3),
       ),
     );

@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/link/user_search_screen.dart';
 import 'package:study_support_app/screens/link/qna_screen.dart';
 import 'package:study_support_app/screens/link/room/room_screen.dart';
@@ -22,9 +23,9 @@ class LinkScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = isDark ? const Color(0xFF121212) : AppColors.background;
+    final bgColor = context.pal.page;
     final appBarColor = isDark ? AppColors.primary : AppColors.primary;
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
     final textColor = isDark ? Colors.white : Colors.black87;
     final subtitleColor = isDark ? Colors.white70 : Colors.black54;
     final borderColor = isDark ? Colors.grey.shade800 : AppColors.border;

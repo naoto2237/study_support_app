@@ -635,7 +635,7 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
               if (selectedPeriod == 0 && index == 5) {
                 labelColor = AppColors.primary;
               } else if (selectedPeriod == 0 && index == 6) {
-                labelColor = const Color(0xFFE5534B);
+                labelColor = AppColors.red;
               }
 
               return Padding(

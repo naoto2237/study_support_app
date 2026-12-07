@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 
@@ -106,7 +107,7 @@ class _AiChatInputBarState extends State<AiChatInputBar>
     final canSend = widget.controller.text.trim().isNotEmpty;
     final sendEnabled = canSend && !widget.isLoading;
 
-    final fieldColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final fieldColor = context.pal.card;
 
     final borderColor = isFocused
         ? _blue

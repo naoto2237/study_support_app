@@ -167,6 +167,17 @@ class MyApp extends StatelessWidget {
             colorSchemeSeed: AppColors.primary,
             brightness: Brightness.light,
             textTheme: GoogleFonts.notoSansJpTextTheme(),
+            // 「…」を押すと出るメニュー（カードと同じ色・角丸）
+            popupMenuTheme: PopupMenuThemeData(
+              color: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            progressIndicatorTheme: const ProgressIndicatorThemeData(
+              color: AppColors.primary,
+            ),
             textSelectionTheme: const TextSelectionThemeData(
               cursorColor: AppColors.primary,
               selectionColor: AppColors.selection,
@@ -177,7 +188,17 @@ class MyApp extends StatelessWidget {
           // ダークモード時（黒ベース）のテーマ
           darkTheme: ThemeData(
             useMaterial3: true,
+            // 決めておかないと、標準の部品が紫になる
+            colorSchemeSeed: AppColors.primary,
             brightness: Brightness.dark,
+            // 「…」を押すと出るメニュー（カードより少し明るい色・角丸）
+            popupMenuTheme: PopupMenuThemeData(
+              color: const Color(0xFF2A2A2A),
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
             scaffoldBackgroundColor: const Color(0xFF121212),
             // 全体の背景を黒ベースに
 
@@ -190,6 +211,9 @@ class MyApp extends StatelessWidget {
 
             textTheme: GoogleFonts.notoSansJpTextTheme(
               ThemeData.dark().textTheme, // ダークモード用の文字色を適用
+            ),
+            progressIndicatorTheme: const ProgressIndicatorThemeData(
+              color: AppColors.primary,
             ),
             textSelectionTheme: const TextSelectionThemeData(
               cursorColor: AppColors.primary,

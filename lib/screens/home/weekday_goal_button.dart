@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/home/goal_time_setting_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 
@@ -45,7 +46,7 @@ class WeekdayGoalButton extends StatelessWidget {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                    color: context.pal.card,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   // カレンダーのアイコンだけオレンジ（文字やボタンの面は青のまま）

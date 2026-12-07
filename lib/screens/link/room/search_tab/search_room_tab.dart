@@ -8,6 +8,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 
 import 'package:study_support_app/screens/link/room/search_tab/public_room_card.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -43,9 +44,9 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = isDark ? const Color(0xFF121212) : AppColors.background;
+    final bgColor = context.pal.page;
 
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final cardColor = context.pal.card;
 
     final textColor = isDark ? Colors.white70 : Colors.black87;
 
