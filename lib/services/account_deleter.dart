@@ -23,6 +23,8 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/services/session_cleanup.dart';
+import 'package:study_support_app/services/home_wallpaper.dart';
 import 'package:study_support_app/services/firestore_cleanup.dart';
 import 'package:study_support_app/services/google_account.dart';
 import 'package:study_support_app/services/icon_storage.dart';
@@ -36,6 +38,9 @@ class AccountDeleter {
   static Future<bool> deleteMyAccount() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return false;
+
+    // 計測中のタイマーを止める（記録は、このあとほかの記録といっしょに消える）
+    await SessionCleanup.before();
 
     final uid = user.uid;
     final me = _db.collection('users').doc(uid);
@@ -129,6 +134,8 @@ class AccountDeleter {
       'profileViews',
       'cheers',
       'blocked',
+      'plan_items',
+      'plan',
     ]) {
       await deleteCollection(me.collection(name));
     }
@@ -157,8 +164,12 @@ class AccountDeleter {
       // （次に同じ Google でログインすると、はじめの登録からやりなおしになる）
     }
 
+    // スマホの中に覚えている、ホームの壁紙の写真も消す
+    await HomeWallpaper.clear(uid);
+
     // 次の人が、Google のアカウントをえらびなおせるようにする
     await GoogleAccount.signOut();
+    await SessionCleanup.after();
 
     return true;
   }

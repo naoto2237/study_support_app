@@ -9,9 +9,16 @@
 
 import 'dart:io';
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:study_support_app/data/user_id.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:study_support_app/screens/mypage/profile_icon_adjust_screen.dart';
@@ -20,6 +27,7 @@ import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/screens/mypage/custom_profile_fields.dart';
 import 'package:study_support_app/services/icon_storage.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
 
 class ProfileEditScreen extends StatefulWidget {
   final Map<String, dynamic> data;
@@ -69,7 +77,44 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         CustomProfileField(label: item.label, value: item.value),
       );
     }
+    _saved = _contents;
+    _savedUserId = (widget.data["userId"] ?? "").toString();
     _loadLatestProfile();
+  }
+
+  // 変えたかどうかを調べるための、今の中身と、保存ずみの中身
+  List<Object?> get _contents => [
+    widget.data["name"],
+    widget.data["userId"],
+    _commentController.text,
+    _grade,
+    _goal,
+    for (final field in _customFields) ...[field.label.text, field.value.text],
+    _selectedImage?.path,
+    _iconRemoved,
+  ];
+
+  List<Object?> _saved = const [];
+
+  // 保存ずみのユーザーID（変えていなければ、決まりを確かめない）
+  late String _savedUserId = (widget.data["userId"] ?? "").toString();
+
+  // 戻る前に、変えた内容があれば確かめる
+  Future<void> _confirmLeave() async {
+    if (_isSaving) return;
+
+    if (!listEquals(_contents, _saved)) {
+      final leave = await showConfirmDialog(
+        context,
+        title: "保存しないで戻る",
+        message: "変えた内容は保存されません。戻りますか？",
+        okText: "戻る",
+        okColor: AppColors.red,
+      );
+      if (leave != true) return;
+    }
+
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -103,8 +148,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       setState(() {
         widget.data.clear();
         widget.data.addAll(latestData);
+        _savedUserId = (latestData["userId"] ?? "").toString();
 
         _commentController.text = latestData["comment"] ?? "";
+        _saved = _contents;
       });
     } catch (e) {
       debugPrint("プロフィール情報取得エラー: $e");
@@ -158,22 +205,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             controller: _nameController,
             maxLength: 20,
             autofocus: true,
-            decoration: InputDecoration(
-              hintText: "名前を入力する",
-              filled: true,
-              fillColor: context.pal.field,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
+            decoration: appFieldDecoration(context, "名前を入力する"),
           ),
           actions: [
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
               },
-              child: const Text("キャンセル", style: TextStyle(color: Colors.grey)),
+              child: Text(
+                "キャンセル",
+                style: TextStyle(color: context.pal.secondary),
+              ),
             ),
             TextButton(
               onPressed: () {
@@ -183,10 +225,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
                 Navigator.pop(context, name);
               },
-              child: const Text(
+              child: Text(
                 "変更",
                 style: TextStyle(
-                  color: AppColors.primary,
+                  color: AppColors.primaryInk,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -196,7 +238,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       },
     );
 
-    if (!mounted || result == null) return;
+    if (!mounted) return;
+
+    // やめたときは、打ちかけの文字を元に戻す（そのまま保存されないように）
+    if (result == null) {
+      _nameController.text = (widget.data["name"] ?? "").toString();
+      return;
+    }
 
     setState(() {
       widget.data["name"] = result;
@@ -205,61 +253,77 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _editUserId() async {
-    _userIdController.text = widget.data["userId"] ?? "";
+    _userIdController.text = userIdBody(
+      (widget.data["userId"] ?? "").toString(),
+    );
+    String? problem;
 
     final result = await showDialog<String>(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          backgroundColor: context.pal.card,
-          title: const Text(
-            "ユーザーIDを変更",
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          content: TextField(
-            controller: _userIdController,
-            maxLength: 20,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: "ユーザーIDを入力する",
-              filled: true,
-              fillColor: context.pal.field,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            backgroundColor: context.pal.card,
+            title: const Text(
+              "ユーザーIDを変更",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: const Text("キャンセル", style: TextStyle(color: Colors.grey)),
+            content: TextField(
+              controller: _userIdController,
+              maxLength: 20,
+              autofocus: true,
+              decoration: appFieldDecoration(
+                context,
+                "例）study1234",
+              ).copyWith(prefixText: "@", errorText: problem, errorMaxLines: 4),
             ),
-
-            TextButton(
-              onPressed: () {
-                final userId = _userIdController.text.trim();
-
-                if (userId.isEmpty) return;
-
-                Navigator.pop(context, userId);
-              },
-              child: const Text(
-                "変更",
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                },
+                child: Text(
+                  "キャンセル",
+                  style: TextStyle(color: context.pal.secondary),
                 ),
               ),
-            ),
-          ],
+
+              TextButton(
+                onPressed: () {
+                  // 登録のときと同じ決まり（前のIDのままなら、そのまま閉じる）
+                  final userId = normalizeUserId(_userIdController.text);
+                  final found = userId == _savedUserId
+                      ? null
+                      : userIdProblem(userId);
+
+                  if (found != null) {
+                    setDialogState(() => problem = found);
+                    return;
+                  }
+
+                  Navigator.pop(context, userId);
+                },
+                child: Text(
+                  "変更",
+                  style: TextStyle(
+                    color: AppColors.primaryInk,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
 
-    if (!mounted || result == null) return;
+    if (!mounted) return;
+
+    // やめたときは、打ちかけの文字を元に戻す（そのまま保存されないように）
+    if (result == null) {
+      _userIdController.text = (widget.data["userId"] ?? "").toString();
+      return;
+    }
 
     setState(() {
       widget.data["userId"] = result;
@@ -274,7 +338,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       backgroundColor: context.pal.card,
       isScrollControlled: false,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) {
         return SafeArea(
@@ -289,7 +353,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: context.pal.border,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
 
@@ -303,10 +367,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 const SizedBox(height: 12),
 
                 ListTile(
-                  leading: const Icon(
-                    Icons.camera_alt_outlined,
-                    color: AppColors.primary,
-                  ),
+                  leading: AppIcon(AppIcons.camera, color: AppColors.primary),
                   title: const Text("カメラで撮影"),
                   onTap: () {
                     Navigator.pop(context, "camera");
@@ -314,10 +375,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 ),
 
                 ListTile(
-                  leading: const Icon(
-                    Icons.photo_library_outlined,
-                    color: AppColors.primary,
-                  ),
+                  leading: AppIcon(AppIcons.images, color: AppColors.primary),
                   title: const Text("写真を選択"),
                   onTap: () {
                     Navigator.pop(context, "gallery");
@@ -325,11 +383,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 ),
 
                 ListTile(
-                  leading: const Icon(
-                    Icons.delete_outline,
-                    color: AppColors.red,
-                  ),
-                  title: const Text(
+                  leading: AppIcon(AppIcons.trash, color: AppColors.red),
+                  title: Text(
                     "アイコンを削除",
                     style: TextStyle(color: AppColors.red),
                   ),
@@ -344,9 +399,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   onPressed: () {
                     Navigator.pop(context);
                   },
-                  child: const Text(
+                  child: Text(
                     "キャンセル",
-                    style: TextStyle(color: Colors.grey),
+                    style: TextStyle(color: context.pal.secondary),
                   ),
                 ),
               ],
@@ -404,22 +459,28 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         return;
       }
 
-      // @から始まっているか確認
-      if (!userId.startsWith("@")) {
-        setState(() => _userIdError = "ユーザーIDは@から始めてください");
+      // 変えたときだけ、登録と同じ決まりを確かめる
+      final problem = userId == _savedUserId ? null : userIdProblem(userId);
+      if (problem != null) {
+        setState(() => _userIdError = problem);
         return;
       }
 
-      // 同じユーザーIDを検索
-      final existingUser = await FirebaseFirestore.instance
-          .collection("users")
-          .where("userId", isEqualTo: userId)
-          .limit(1)
-          .get();
+      // 同じユーザーIDを検索（変えたときだけ。圏外のときは確かめられないので、保存しない）
+      var isUsed = false;
+      if (userId != _savedUserId) {
+        final existingUser = await serverOnly(
+          FirebaseFirestore.instance
+              .collection("users")
+              .where("userId", isEqualTo: userId)
+              .limit(2)
+              .get,
+        );
+        isUsed = existingUser.docs.any((doc) => doc.id != user.uid);
+      }
 
       // 自分以外が同じユーザーIDを使用している場合
-      if (existingUser.docs.isNotEmpty &&
-          existingUser.docs.first.id != user.uid) {
+      if (isUsed) {
         if (!mounted) return;
 
         setState(() => _userIdError = "このユーザーIDはすでに使用されています");
@@ -439,21 +500,23 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       // Firestoreへ保存
       // ==========================================
 
-      await FirebaseFirestore.instance.collection("users").doc(user.uid).set({
-        "name": _nameController.text.trim(),
-        "userId": userId,
-        "icon": iconUrl ?? "",
-        "comment": _commentController.text.trim(),
-        // 自由項目（見出しか中身が空の行は、入れない）
-        "customFields": CustomProfileField.toSave(_customFields),
-        // 一覧からえらんだものだけ保存する（前の自由入力のままなら、変えない）
-        if (ProfileOptions.isGrade(_grade)) "grade": _grade,
-        if (ProfileOptions.isGoal(_goal)) "goal": _goal,
-      }, SetOptions(merge: true));
+      await saveOrQueue(
+        FirebaseFirestore.instance.collection("users").doc(user.uid).set({
+          "name": _nameController.text.trim(),
+          "userId": userId,
+          "icon": iconUrl ?? "",
+          "comment": _commentController.text.trim(),
+          // 自由項目（見出しか中身が空の行は、入れない）
+          "customFields": CustomProfileField.toSave(_customFields),
+          // 一覧からえらんだものだけ保存する（前の自由入力のままなら、変えない）
+          if (ProfileOptions.isGrade(_grade)) "grade": _grade,
+          if (ProfileOptions.isGoal(_goal)) "goal": _goal,
+        }, SetOptions(merge: true)),
+      );
 
       // 新しいアイコンにしたら、前のアイコンは ImageKit から消す
       if (iconUrl != oldIconUrl) {
-        await IconStorage.deleteOld(oldIconUrl);
+        unawaited(IconStorage.deleteOld(oldIconUrl));
       }
 
       // ==========================================
@@ -479,7 +542,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (!mounted) return;
 
       // 画面のいちばん上に赤い文字で出す
-      setState(() => _saveError = "プロフィールを保存できませんでした");
+      setState(() => _saveError = "保存できませんでした。通信の状態を確かめてください");
     } finally {
       if (mounted) {
         setState(() {
@@ -523,10 +586,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
     // 初期アイコン：マイページと同じ、うすい青の丸に青い人のマーク
     // （透ける色だと、暗い画面では紺色に見えてしまうので、透けない色で塗る）
-    return const CircleAvatar(
-      radius: 50,
+    return CircleAvatar(
+      radius: 48,
       backgroundColor: AppColors.primarySoft,
-      child: Icon(Icons.person, size: 65, color: AppColors.primary),
+      child: NoPhotoMark(diameter: 96, semanticLabel: '写真なし'),
     );
   }
 
@@ -534,303 +597,273 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Widget build(BuildContext context) {
     final name = widget.data["name"] ?? "名前未設定";
 
-    return Scaffold(
-      backgroundColor: context.pal.card,
-
-      appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
-        titleSpacing: 0,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
         backgroundColor: context.pal.card,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
 
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: context.pal.text),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
+        appBar: AppBar(
+          // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+          titleSpacing: 0,
+          backgroundColor: context.pal.card,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
 
-        title: Text(
-          "プロフィールを編集",
-          style: TextStyle(
-            color: context.pal.text,
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
+          leading: IconButton(
+            icon: AppIcon(AppIcons.arrowLeft, color: context.pal.text),
+            onPressed: _confirmLeave,
           ),
-        ),
 
-        centerTitle: true,
-
-        actions: [
-          TextButton(
-            onPressed: _isSaving ? null : _saveProfile,
-            child: const Text(
-              "保存",
-              style: TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
+          title: Text(
+            "プロフィールを編集",
+            style: TextStyle(
+              color: context.pal.text,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ],
-      ),
 
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(14, 24, 14, 40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 保存できなかったとき
-            if (_saveError != null) ...[
-              Center(
-                child: Text(
-                  _saveError!,
-                  style: const TextStyle(fontSize: 13, color: AppColors.red),
+          centerTitle: false,
+
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: FilledButton(
+                onPressed: _isSaving ? null : _saveProfile,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: AppColors.primary.withValues(
+                    alpha: 0.5,
+                  ),
+                  disabledForegroundColor: Colors.white,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: const StadiumBorder(),
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // ==========================================
-            // アイコン
-            // ==========================================
-            Center(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  GestureDetector(
-                    onTap: _showIconOptions,
-                    child: _buildProfileIcon(),
-                  ),
-                  Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: GestureDetector(
-                      onTap: _showIconOptions,
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                          // 縁は画面の背景と同じ色（アイコンから切りぬいたように見せる）
-                          border: Border.all(color: context.pal.card, width: 3),
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Center(
-              child: GestureDetector(
-                onTap: _showIconOptions,
-                child: const Text(
-                  "アイコンを変更",
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 13,
+                child: Text(
+                  _isSaving ? "保存中…" : "保存",
+                  style: const TextStyle(
                     fontWeight: FontWeight.bold,
+                    fontSize: 14,
                   ),
                 ),
-              ),
-            ),
-
-            const SizedBox(height: 35),
-
-            // ==========================================
-            // 名前
-            // ==========================================
-            const Text(
-              "名前",
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            GestureDetector(
-              onTap: _editName,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: context.pal.field,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        style: TextStyle(
-                          fontSize: 15,
-                          // fontWeight: FontWeight.bold,
-                          color: context.pal.text,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.edit_outlined,
-                      size: 19,
-                      color: Colors.grey,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 28),
-
-            // ==========================================
-            // ユーザーID
-            // ==========================================
-            const Text(
-              "ユーザーID",
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            GestureDetector(
-              onTap: _editUserId,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: context.pal.field,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _userIdController.text.isEmpty
-                            ? "未設定"
-                            : _userIdController.text,
-                        style: TextStyle(
-                          fontSize: 15,
-                          //fontWeight: FontWeight.bold,
-                          color: context.pal.text,
-                        ),
-                      ),
-                    ),
-
-                    const Icon(
-                      Icons.edit_outlined,
-                      size: 19,
-                      color: Colors.grey,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            if (_userIdError != null) ...[
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  _userIdError!,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.red),
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 28),
-
-            // ==========================================
-            // プロフィールコメント
-            // ==========================================
-            const Text(
-              "プロフィールコメント",
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: _commentController,
-              maxLength: 50,
-              maxLines: 3,
-              decoration: InputDecoration(
-                hintText: "プロフィールコメントを入力する",
-                hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
-                filled: true,
-                fillColor: context.pal.field,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(
-                    color: AppColors.primary,
-                    width: 1.5,
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            ProfileEditFields(
-              grade: _grade,
-              goal: _goal,
-              onGradeChanged: (v) => setState(() => _grade = v),
-              onGoalChanged: (v) => setState(() => _goal = v),
-            ),
-
-            // 自由項目（見出しも中身も自分で書く）
-            CustomFieldsEditor(
-              fields: _customFields,
-              onAdd: () =>
-                  setState(() => _customFields.add(CustomProfileField())),
-              onRemove: (index) => setState(() {
-                _customFields.removeAt(index).dispose();
-              }),
-            ),
-
-            const SizedBox(height: 20),
-
-            const Center(
-              child: Text(
-                "プロフィール情報を変更すると他のユーザーにも表示されます",
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey, fontSize: 12),
               ),
             ),
           ],
+        ),
+
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(17, 4, 17, 40),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 保存できなかったとき
+              if (_saveError != null) ...[
+                Center(
+                  child: Text(
+                    _saveError!,
+                    style: TextStyle(fontSize: 13, color: AppColors.red),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // ==========================================
+              // アイコン（マイページと同じ、青いカードの上に出す）
+              // ==========================================
+              Material(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _showIconOptions,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                    child: Column(
+                      children: [
+                        // カードを横いっぱいに広げる
+                        const SizedBox(width: double.infinity),
+                        _buildProfileIcon(),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(
+                                AppIcons.camera,
+                                color: AppColors.primary,
+                                size: 18,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                "アイコンを変更",
+                                style: TextStyle(
+                                  color: AppColors.primaryDeep,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 26),
+
+              // ==========================================
+              // 名前
+              // ==========================================
+              const AppFieldLabel("名前"),
+
+              GestureDetector(
+                onTap: _editName,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 15,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.pal.field,
+                    borderRadius: BorderRadius.circular(appFieldRadius),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 15,
+                            // fontWeight: FontWeight.bold,
+                            color: context.pal.text,
+                          ),
+                        ),
+                      ),
+                      AppIcon(
+                        AppIcons.pencilSimple,
+                        size: 19,
+                        color: context.pal.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+
+              // ==========================================
+              // ユーザーID
+              // ==========================================
+              const AppFieldLabel("ユーザーID"),
+
+              GestureDetector(
+                onTap: _editUserId,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 15,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.pal.field,
+                    borderRadius: BorderRadius.circular(appFieldRadius),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _userIdController.text.isEmpty
+                              ? "未設定"
+                              : _userIdController.text,
+                          style: TextStyle(
+                            fontSize: 15,
+                            //fontWeight: FontWeight.bold,
+                            color: context.pal.text,
+                          ),
+                        ),
+                      ),
+
+                      AppIcon(
+                        AppIcons.pencilSimple,
+                        size: 19,
+                        color: context.pal.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              if (_userIdError != null) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    _userIdError!,
+                    style: TextStyle(fontSize: 12.5, color: AppColors.red),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 28),
+
+              // ==========================================
+              // プロフィールコメント
+              // ==========================================
+              const AppFieldLabel("プロフィールコメント"),
+
+              TextField(
+                controller: _commentController,
+                maxLength: 50,
+                maxLines: 3,
+                decoration: appFieldDecoration(context, "プロフィールコメントを入力する"),
+              ),
+
+              const SizedBox(height: 20),
+
+              ProfileEditFields(
+                grade: _grade,
+                goal: _goal,
+                onGradeChanged: (v) => setState(() => _grade = v),
+                onGoalChanged: (v) => setState(() => _goal = v),
+              ),
+
+              // 自由項目（見出しも中身も自分で書く）
+              CustomFieldsEditor(
+                fields: _customFields,
+                onAdd: () =>
+                    setState(() => _customFields.add(CustomProfileField())),
+                onRemove: (index) => setState(() {
+                  _customFields.removeAt(index).dispose();
+                }),
+              ),
+
+              const SizedBox(height: 20),
+
+              Center(
+                child: Text(
+                  "プロフィール情報を変更すると他のユーザーにも表示されます",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.pal.secondary, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

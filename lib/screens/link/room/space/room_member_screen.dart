@@ -15,6 +15,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart'
@@ -23,6 +24,7 @@ import 'package:study_support_app/services/study_timer_remote.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
+import 'package:study_support_app/screens/link/user_profile_screen.dart';
 
 class RoomMemberScreen extends StatefulWidget {
   final String roomId;
@@ -59,13 +61,14 @@ class _RoomMemberScreenState extends State<RoomMemberScreen> {
           builder: (context, memberSnapshot) {
             if (memberSnapshot.hasError) {
               return const EmptyMessage(
-                icon: Icons.cloud_off_rounded,
+                icon: AppIcons.cloudSlash,
                 text: 'メンバーを読み込めませんでした',
               );
             }
 
-            if (memberSnapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
+            if (memberSnapshot.connectionState == ConnectionState.waiting &&
+                !memberSnapshot.hasData) {
+              return Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
@@ -74,7 +77,7 @@ class _RoomMemberScreenState extends State<RoomMemberScreen> {
 
             if (memberDocs.isEmpty) {
               return const EmptyMessage(
-                icon: Icons.groups_outlined,
+                icon: AppIcons.usersThree,
                 text: '参加しているメンバーはいません',
               );
             }
@@ -197,126 +200,142 @@ class _MemberTileState extends State<MemberTile> {
         // 勉強中の人だけ、1秒ごとに時間を進める
         _isStudying = studyingSince != null;
 
-        return Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: p.border),
-          ),
-          child: Row(
-            children: [
-              PartnerAvatar(icon: icon, radius: 23),
+        return Material(
+          color: p.field,
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            // 押すと、その人のページを開く（自分は開かない）
+            onTap: _isMe ? null : () => openUserProfile(context, widget.uid),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Row(
+                children: [
+                  PartnerAvatar(icon: icon, radius: 23),
 
-              const SizedBox(width: 12),
+                  const SizedBox(width: 12),
 
-              // ---------------- 名前・ID・今日の学習時間 ----------------
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                  // ---------------- 名前・ID・今日の学習時間 ----------------
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: Text(
-                            name.isEmpty ? "…" : name,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name.isEmpty ? "…" : name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.text,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            if (widget.isOwner) ...[
+                              const SizedBox(width: 6),
+                              _badge("オーナー"),
+                            ],
+                            if (_isMe) ...[
+                              const SizedBox(width: 6),
+                              _badge("あなた"),
+                            ],
+                          ],
+                        ),
+
+                        if (userId.isNotEmpty)
+                          Text(
+                            userId,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: p.text,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                            style: TextStyle(color: p.muted, fontSize: 11.5),
+                          ),
+
+                        const SizedBox(height: 4),
+
+                        Row(
+                          children: [
+                            AppIcon(
+                              AppIcons.timer,
+                              size: 14,
+                              color: p.secondary,
                             ),
-                          ),
+                            const SizedBox(width: 4),
+                            Text(
+                              "今日 ",
+                              style: TextStyle(
+                                color: p.secondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            if (!isPublic)
+                              Text(
+                                "非公開",
+                                style: TextStyle(
+                                  color: p.muted,
+                                  fontSize: 12.5,
+                                ),
+                              )
+                            else if (_isMe)
+                              ValueListenableBuilder<int>(
+                                valueListenable: todayStudySeconds,
+                                builder: (context, seconds, _) =>
+                                    _timeText(seconds),
+                              )
+                            else
+                              StreamBuilder<
+                                DocumentSnapshot<Map<String, dynamic>>
+                              >(
+                                stream: _todayRecord,
+                                builder: (context, recordSnapshot) {
+                                  final saved =
+                                      (recordSnapshot.data?.data()?['studyTime']
+                                              as num?)
+                                          ?.toInt() ??
+                                      0;
+
+                                  // 勉強中なら、始めてからの分（今日の0時より後だけ）を足す
+                                  var running = 0;
+                                  if (studyingSince != null) {
+                                    final now = DateTime.now();
+                                    final midnight = DateTime(
+                                      now.year,
+                                      now.month,
+                                      now.day,
+                                    );
+                                    final from =
+                                        studyingSince.isBefore(midnight)
+                                        ? midnight
+                                        : studyingSince;
+                                    running = now.difference(from).inSeconds;
+                                    if (running < 0) running = 0;
+                                  }
+
+                                  return _timeText(saved + running);
+                                },
+                              ),
+                          ],
                         ),
-                        if (widget.isOwner) ...[
-                          const SizedBox(width: 6),
-                          _badge("オーナー"),
-                        ],
-                        if (_isMe) ...[const SizedBox(width: 6), _badge("あなた")],
                       ],
                     ),
+                  ),
 
-                    if (userId.isNotEmpty)
-                      Text(
-                        userId,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: p.muted, fontSize: 11.5),
-                      ),
+                  const SizedBox(width: 8),
 
-                    const SizedBox(height: 4),
-
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.timer_outlined,
-                          size: 14,
-                          color: p.secondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          "今日 ",
-                          style: TextStyle(color: p.secondary, fontSize: 12.5),
-                        ),
-                        if (!isPublic)
-                          Text(
-                            "非公開",
-                            style: TextStyle(color: p.muted, fontSize: 12.5),
-                          )
-                        else if (_isMe)
-                          ValueListenableBuilder<int>(
-                            valueListenable: todayStudySeconds,
-                            builder: (context, seconds, _) =>
-                                _timeText(seconds),
-                          )
-                        else
-                          StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                            stream: _todayRecord,
-                            builder: (context, recordSnapshot) {
-                              final saved =
-                                  (recordSnapshot.data?.data()?['studyTime']
-                                          as num?)
-                                      ?.toInt() ??
-                                  0;
-
-                              // 勉強中なら、始めてからの分（今日の0時より後だけ）を足す
-                              var running = 0;
-                              if (studyingSince != null) {
-                                final now = DateTime.now();
-                                final midnight = DateTime(
-                                  now.year,
-                                  now.month,
-                                  now.day,
-                                );
-                                final from = studyingSince.isBefore(midnight)
-                                    ? midnight
-                                    : studyingSince;
-                                running = now.difference(from).inSeconds;
-                                if (running < 0) running = 0;
-                              }
-
-                              return _timeText(saved + running);
-                            },
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+                  // ---------------- 勉強中 ----------------
+                  if (_isMe)
+                    ValueListenableBuilder<bool>(
+                      valueListenable: StudyTimerRemote.isRunning,
+                      builder: (context, running, _) =>
+                          running ? _studyingLabel() : const SizedBox.shrink(),
+                    )
+                  else if (studyingSince != null)
+                    _studyingLabel(),
+                ],
               ),
-
-              const SizedBox(width: 8),
-
-              // ---------------- 勉強中 ----------------
-              if (_isMe)
-                ValueListenableBuilder<bool>(
-                  valueListenable: StudyTimerRemote.isRunning,
-                  builder: (context, running, _) =>
-                      running ? _studyingLabel() : const SizedBox.shrink(),
-                )
-              else if (studyingSince != null)
-                _studyingLabel(),
-            ],
+            ),
           ),
         );
       },
@@ -340,30 +359,30 @@ class _MemberTileState extends State<MemberTile> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: context.pal.primarySoft,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         text,
-        style: const TextStyle(
-          color: AppColors.primary,
-          fontSize: 10,
+        style: TextStyle(
+          color: context.pal.primaryText,
+          fontSize: 11,
           fontWeight: FontWeight.bold,
         ),
       ),
     );
   }
 
-  // 「● 勉強中」（緑の点と文字）
+  // 「● 勉強中」（点だけ緑。文字は読みやすい黒）
   Widget _studyingLabel() {
-    return const Row(
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.circle, size: 8, color: AppColors.green),
-        SizedBox(width: 4),
+        AppIcon(AppIcons.circleFill, size: 8, color: AppColors.green),
+        const SizedBox(width: 4),
         Text(
           "勉強中",
           style: TextStyle(
-            color: AppColors.green,
+            color: context.pal.text,
             fontSize: 12,
             fontWeight: FontWeight.bold,
           ),

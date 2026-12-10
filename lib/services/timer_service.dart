@@ -7,6 +7,9 @@
 // ======================================================================
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:study_support_app/services/saved_timer.dart';
+import 'package:study_support_app/services/timer_alert.dart';
 
 @pragma('vm:entry-point')
 void startCallback() {
@@ -26,12 +29,41 @@ class StudyTimerTaskHandler extends TaskHandler {
   // 減るタイマーの設定時間（増えるタイマーのときは null）
   int? _countdownTargetMilliseconds;
 
-  // 減るタイマーが0になったか
-  bool _countdownFinished = false;
+  // 計測が終わったか（「停止」が押された・減るタイマーが0になった・12時間たった）
+  bool _ended = false;
+
+  // 動いている時刻を、最後にスマホに覚えた時刻
+  int _lastAliveSaved = 0;
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    // HomeScreenから開始時刻を受け取る
+    // ふつうに始めたときは、HomeScreenから開始時刻を受け取る（onReceiveData）
+    if (starter != TaskStarter.system) return;
+
+    // Android に止められて、自動で動きなおしたとき：
+    // 計測中なら保存してある開始時刻から続け、もう止めてあるなら通知を消す
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+
+    final startTime = prefs.getInt('studyTimerStartTime');
+    final isRunning = prefs.getBool('studyTimerRunning') ?? false;
+
+    final stoppedAt = prefs.getInt(SavedTimer.stoppedAt);
+    final isStopped =
+        startTime != null && stoppedAt != null && stoppedAt >= startTime;
+
+    if (!isRunning || startTime == null || isStopped) {
+      await FlutterForegroundTask.stopService();
+      return;
+    }
+
+    // 先に HomeScreen から届いていたら、そちらを使う
+    if (_startTimeMilliseconds != null) return;
+
+    _baseMilliseconds = prefs.getInt('studyTimerBaseMilliseconds') ?? 0;
+    _countdownTargetMilliseconds = prefs.getInt('studyTimerCountdownTarget');
+    _startTimeMilliseconds = startTime;
+    _updateTime();
   }
 
   @override
@@ -55,7 +87,8 @@ class StudyTimerTaskHandler extends TaskHandler {
     // 減るタイマーの設定時間（増えるタイマーのときは null）
     final target = data['countdownTargetMilliseconds'];
     _countdownTargetMilliseconds = target is int ? target : null;
-    _countdownFinished = false;
+    _ended = false;
+    _lastAliveSaved = 0;
 
     _lastShownSecond = null;
     _updateTime();
@@ -69,8 +102,8 @@ class StudyTimerTaskHandler extends TaskHandler {
   void _updateTime() {
     if (_startTimeMilliseconds == null) return;
 
-    // 減るタイマーが0になったあとは、何もしない（ホームが止めるのを待つ）
-    if (_countdownFinished) return;
+    // 終わったあとは、何もしない
+    if (_ended) return;
 
     final now = DateTime.now().millisecondsSinceEpoch;
 
@@ -81,21 +114,27 @@ class StudyTimerTaskHandler extends TaskHandler {
 
     final target = _countdownTargetMilliseconds;
 
+    _saveAlive(now);
+
     // ----------------------------------------------------------
     // 減るタイマーが0になった
     // ----------------------------------------------------------
     if (target != null && totalMilliseconds >= target) {
-      _countdownFinished = true;
-
-      FlutterForegroundTask.updateService(
-        notificationTitle: '学習タイマー',
-        notificationText: '終了',
-      );
-
-      // ホームへ知らせて、止めて記録してもらう
-      FlutterForegroundTask.sendDataToMain({
+      // 音と振動で知らせて、ホームに止めて記録してもらう
+      TimerAlert.show();
+      _end(_startTimeMilliseconds! + target - _baseMilliseconds, {
         'totalMilliseconds': target,
         'countdownFinished': true,
+      });
+      return;
+    }
+
+    // ----------------------------------------------------------
+    // 止め忘れ（12時間たった）
+    // ----------------------------------------------------------
+    if (elapsedMilliseconds >= SavedTimer.maxSession.inMilliseconds) {
+      _end(_startTimeMilliseconds! + SavedTimer.maxSession.inMilliseconds, {
+        'stopTimer': true,
       });
       return;
     }
@@ -118,6 +157,40 @@ class StudyTimerTaskHandler extends TaskHandler {
     FlutterForegroundTask.sendDataToMain({
       'totalMilliseconds': totalMilliseconds,
     });
+  }
+
+  // 動いている時刻を、1分ごとに覚える
+  // （電池切れなどで急に終わったとき、そこまでの時間を記録するため）
+  Future<void> _saveAlive(int now) async {
+    if (now - _lastAliveSaved < 60000) return;
+    _lastAliveSaved = now;
+
+    final prefs = await SharedPreferences.getInstance();
+    if (_ended) return;
+    await prefs.setInt(SavedTimer.lastAlive, now);
+  }
+
+  // 計測を終える
+  // アプリが動いていれば、ホームが止めて記録する。閉じているときは受け取る相手が
+  // いないので、止まった時刻を覚えて自分で止まり、次に開いたときに記録してもらう
+  Future<void> _end(int endTime, Map<String, Object> message) async {
+    if (_ended) return;
+    _ended = true;
+
+    FlutterForegroundTask.updateService(
+      notificationTitle: '学習タイマー',
+      notificationText: '終了',
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(SavedTimer.stoppedAt, endTime);
+
+    FlutterForegroundTask.sendDataToMain(message);
+
+    await Future<void>.delayed(const Duration(seconds: 2));
+
+    // 待つあいだに、次の計測が始まっていたら、止めない
+    if (_ended) await FlutterForegroundTask.stopService();
   }
 
   void _updateNotification(int totalSeconds, {required bool isCountdown}) {
@@ -144,8 +217,7 @@ class StudyTimerTaskHandler extends TaskHandler {
   @override
   void onNotificationButtonPressed(String id) {
     if (id == 'stop') {
-      // HomeScreenへ停止命令を送る
-      FlutterForegroundTask.sendDataToMain({'stopTimer': true});
+      _end(DateTime.now().millisecondsSinceEpoch, {'stopTimer': true});
     }
   }
 

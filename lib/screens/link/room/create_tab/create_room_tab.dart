@@ -9,7 +9,9 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/data/profile_options.dart';
 
@@ -22,123 +24,76 @@ class CreateRoomTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final p = context.pal;
 
-    final bgColor = context.pal.page;
-
-    final textColor = isDark ? Colors.white70 : Colors.black87;
-
-    return Container(
-      color: bgColor,
-
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(17, 14, 17, 24),
-
-        children: [
-          // =================================================
-          // ルーム作成カード
-          // =================================================
-          InkWell(
-            borderRadius: BorderRadius.circular(18),
-
-            onTap: () {
-              Navigator.push(
-                context,
-
-                MaterialPageRoute(builder: (_) => const RoomMakingScreen()),
-              );
-            },
-
-            child: Container(
-              // 上下の余白をそろえて、中身をカードのまん中に置く
-              padding: const EdgeInsets.fromLTRB(16, 18, 12, 18),
-
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-
-                borderRadius: BorderRadius.circular(18),
-              ),
-
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        // ルームを作る（青いカード。全体を押せる）
+        Material(
+          color: AppColors.primaryStrong,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const RoomMakingScreen()),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
               child: Row(
                 children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-
-                    child: const Icon(
-                      Icons.group_add,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-
-                  const SizedBox(width: 14),
-
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-
                       children: [
                         Text(
                           "ルームを作る",
-
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 18,
+                            fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-
-                        SizedBox(height: 4),
-
+                        SizedBox(height: 2),
                         Text(
-                          "同じ目標を持つ仲間を集めよう",
-
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                          "仲間と同じ部屋で、いっしょに勉強",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
                   ),
-
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Colors.white,
-                    size: 28,
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: Colors.white,
+                    child: AppIcon(
+                      AppIcons.plus,
+                      size: 22,
+                      color: AppColors.primaryDeep,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-
-          const SizedBox(height: 22),
-
-          // =================================================
-          // マイルーム
-          // =================================================
-          Text(
-            "マイルーム",
-
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+          child: Text(
+            "作ったルーム",
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.bold,
-              color: textColor,
+              color: p.text,
             ),
           ),
-
-          const SizedBox(height: 10),
-
-          // =================================================
-          // Firestore
-          // =================================================
-          _MyRoomList(),
-        ],
-      ),
+        ),
+        _MyRoomList(),
+      ],
     );
   }
 }
@@ -150,13 +105,11 @@ class CreateRoomTab extends StatelessWidget {
 class _MyRoomList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final cardColor = context.pal.card;
 
-    final textColor = isDark ? Colors.white70 : Colors.black87;
+    final textColor = context.pal.text;
 
-    final subtitleColor = isDark ? Colors.white60 : Colors.grey;
+    final subtitleColor = context.pal.secondary;
 
     // ---------------------------------------------------------
     // 現在のユーザー
@@ -193,7 +146,8 @@ class _MyRoomList extends StatelessWidget {
         // 読み込み中
         // -----------------------------------------------------
 
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -202,13 +156,12 @@ class _MyRoomList extends StatelessWidget {
         // -----------------------------------------------------
 
         if (snapshot.hasError) {
-          return Container(
-            padding: const EdgeInsets.all(20),
-
-            child: Text(
-              "ルームの取得に失敗しました\n${snapshot.error}",
-
-              style: TextStyle(color: textColor),
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: EmptyMessage(
+              icon: AppIcons.cloudSlash,
+              text: "ルームを読み込めませんでした",
+              subText: "通信の状態を確かめて、もう一度お試しください",
             ),
           );
         }
@@ -223,30 +176,18 @@ class _MyRoomList extends StatelessWidget {
 
             alignment: Alignment.center,
 
-            decoration: BoxDecoration(
-              color: cardColor,
-
-              borderRadius: BorderRadius.circular(18),
-
-              border: Border.all(
-                color: isDark ? Colors.grey.shade800 : AppColors.border,
-              ),
-            ),
-
             child: Column(
               children: [
                 Container(
-                  width: 60,
-                  height: 60,
+                  width: 64,
+                  height: 64,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isDark
-                        ? AppColors.primary.withValues(alpha: 0.18)
-                        : AppColors.primarySoft,
+                    border: Border.all(color: AppColors.primary, width: 2),
                   ),
-                  child: Icon(
-                    Icons.groups_outlined,
-                    size: 28,
+                  child: AppIcon(
+                    AppIcons.usersThree,
+                    size: 30,
                     color: AppColors.primary,
                   ),
                 ),
@@ -310,7 +251,7 @@ class _MyRoomList extends StatelessWidget {
             final data = doc.data() as Map<String, dynamic>;
 
             return Padding(
-              padding: const EdgeInsets.only(bottom: 15),
+              padding: const EdgeInsets.only(bottom: 10),
 
               child: RoomCard(
                 docId: doc.id,

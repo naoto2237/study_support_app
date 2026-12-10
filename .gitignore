@@ -47,3 +47,6 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 .env
+
+# Firebase Hosting の一時ファイル
+.firebase/

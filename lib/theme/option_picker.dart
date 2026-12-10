@@ -7,7 +7,9 @@
 //   （Form の中で使えて、空のときは validator の文を赤で出す）
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -29,7 +31,7 @@ Future<String?> showOptionPicker(
     backgroundColor: context.pal.card,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) {
       final p = sheetContext.pal;
@@ -41,7 +43,7 @@ Future<String?> showOptionPicker(
           label: Text(label),
           avatar: icon == null
               ? null
-              : Icon(
+              : AppIcon(
                   icon,
                   size: 18,
                   color: isSelected ? Colors.white : AppColors.primary,
@@ -56,7 +58,7 @@ Future<String?> showOptionPicker(
           ),
           selectedColor: AppColors.primary,
           backgroundColor: p.field,
-          side: BorderSide(color: isSelected ? AppColors.primary : p.border),
+          side: BorderSide.none,
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         );
@@ -84,7 +86,7 @@ Future<String?> showOptionPicker(
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
                   color: p.text,
                 ),
@@ -133,7 +135,7 @@ class OptionField extends FormField<String> {
     // 枠線を出すか（まわりの入力欄に枠がない画面では false。まちがいがあるときは赤い枠を出す）
     bool bordered = true,
     // 角の丸さ（まわりの入力欄に合わせる）
-    double radius = 12,
+    double radius = appFieldRadius,
   }) : super(
          initialValue: value,
          builder: (state) {
@@ -161,8 +163,8 @@ class OptionField extends FormField<String> {
                  },
                  child: Container(
                    padding: const EdgeInsets.symmetric(
-                     horizontal: 14,
-                     vertical: 13,
+                     horizontal: 18,
+                     vertical: 14,
                    ),
                    decoration: BoxDecoration(
                      color: p.field,
@@ -184,8 +186,8 @@ class OptionField extends FormField<String> {
                            ),
                          ),
                        ),
-                       Icon(
-                         Icons.expand_more_rounded,
+                       AppIcon(
+                         AppIcons.caretDown,
                          color: p.secondary,
                          size: 22,
                        ),
@@ -198,7 +200,7 @@ class OptionField extends FormField<String> {
                    padding: const EdgeInsets.only(left: 12, top: 6),
                    child: Text(
                      state.errorText!,
-                     style: const TextStyle(color: AppColors.red, fontSize: 12),
+                     style: TextStyle(color: AppColors.red, fontSize: 12),
                    ),
                  ),
              ],
@@ -232,7 +234,7 @@ Future<List<String>?> showMultiOptionPicker(
     backgroundColor: context.pal.card,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) {
       return StatefulBuilder(
@@ -264,7 +266,7 @@ Future<List<String>?> showMultiOptionPicker(
                         child: Text(
                           title,
                           style: TextStyle(
-                            fontSize: 17,
+                            fontSize: 18,
                             fontWeight: FontWeight.bold,
                             color: p.text,
                           ),
@@ -412,7 +414,7 @@ Widget _multiChip({
     selectedColor: AppColors.primary,
     backgroundColor: p.field,
     disabledColor: p.field,
-    side: BorderSide(color: on ? AppColors.primary : p.border),
+    side: BorderSide.none,
     shape: const StadiumBorder(),
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
   );
@@ -427,10 +429,12 @@ Widget _categoryChip({
   required AppPalette p,
 }) {
   return Material(
-    color: active ? AppColors.primarySoft : p.card,
-    shape: StadiumBorder(
-      side: BorderSide(color: active ? AppColors.primary : p.border),
-    ),
+    color: active
+        ? (p.isDark
+              ? AppColors.primary.withValues(alpha: 0.22)
+              : AppColors.primarySoft)
+        : p.card,
+    shape: const StadiumBorder(),
     child: InkWell(
       customBorder: const StadiumBorder(),
       onTap: onTap,
@@ -445,7 +449,9 @@ Widget _categoryChip({
                 fontSize: 13.5,
                 fontWeight: FontWeight.bold,
                 // うすい青の上は、ダークモードでも濃い青の文字
-                color: active ? AppColors.primaryDeep : p.secondary,
+                color: active
+                    ? (p.isDark ? p.text : AppColors.primaryDeep)
+                    : p.secondary,
               ),
             ),
             if (count > 0) ...[
@@ -454,7 +460,7 @@ Widget _categoryChip({
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   '$count',

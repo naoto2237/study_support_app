@@ -16,6 +16,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -23,6 +24,9 @@ import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/screens/chat/chat_permission.dart';
 import 'package:study_support_app/screens/safety/report_block_menu.dart';
 import 'package:study_support_app/services/block_list.dart';
+import 'package:study_support_app/screens/link/user_profile_screen.dart';
+import 'package:study_support_app/screens/chat/date_divider.dart';
+import 'package:study_support_app/theme/error_dialog.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final String userName;
@@ -165,6 +169,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       await batch.commit();
     } catch (e) {
       debugPrint('メッセージ送信エラー: $e');
+      if (!mounted) return;
+
+      // 送れなかったときは、書いた文を入力欄に戻して知らせる
+      if (_controller.text.isEmpty) _controller.text = text;
+      showErrorDialog(context, 'メッセージを送れませんでした。\n通信の状態を確かめて、もう一度お試しください。');
     }
   }
 
@@ -173,7 +182,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
 
       // 上の帯：白い帯に、相手のアイコン・名前・ID（チャット一覧・友達一覧と同じ）
       appBar: AppBar(
@@ -183,12 +192,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         scrolledUnderElevation: 0,
         titleSpacing: 0,
         iconTheme: IconThemeData(color: p.text),
-        shape: Border(bottom: BorderSide(color: p.divider)),
-        title: _buildTitle(),
+        // 押すと、相手のページを開く
+        title: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => openUserProfile(context, widget.userId),
+          child: _buildTitle(),
+        ),
         actions: [
           IconButton(
             tooltip: '報告・ブロック',
-            icon: Icon(Icons.more_vert, color: p.text),
+            icon: AppIcon(AppIcons.dotsThreeVertical, color: p.text),
             onPressed: () => showReportBlockMenu(
               context,
               userId: widget.userId,
@@ -207,13 +220,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return const EmptyMessage(
-                    icon: Icons.cloud_off_rounded,
+                    icon: AppIcons.cloudSlash,
                     text: 'メッセージを取得できませんでした',
                   );
                 }
 
                 if (!snapshot.hasData) {
-                  return const Center(
+                  return Center(
                     child: CircularProgressIndicator(color: AppColors.primary),
                   );
                 }
@@ -222,7 +235,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
                 if (docs.isEmpty) {
                   return const EmptyMessage(
-                    icon: Icons.chat_outlined,
+                    icon: AppIcons.chatCircle,
                     text: 'まだメッセージはありません',
                     subText: '最初のメッセージを送ってみましょう',
                   );
@@ -234,7 +247,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   child: ListView.builder(
                     shrinkWrap: true,
                     reverse: true,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(17, 8, 17, 12),
                     itemCount: docs.length,
 
                     itemBuilder: (context, index) {
@@ -270,13 +283,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       // 1つ古いメッセージと日がちがうときだけ、上に日付を出す
                       final isFirstOfDay =
                           index == docs.length - 1 ||
-                          !_isSameDay(_timeOf(docs[index + 1].data()), time);
+                          !isSameDay(_timeOf(docs[index + 1].data()), time);
 
                       if (!isFirstOfDay) return bubble;
 
                       return Column(
                         children: [
-                          _DateDivider(date: time),
+                          DateDivider(date: time),
                           bubble,
                         ],
                       );
@@ -296,11 +309,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        Icons.lock_outline_rounded,
-                        size: 18,
-                        color: p.muted,
-                      ),
+                      AppIcon(AppIcons.lock, size: 18, color: p.muted),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -344,9 +353,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               radius: 18,
               backgroundColor: AppColors.primarySoft,
               backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-              child: icon.isEmpty
-                  ? const Icon(Icons.person, color: AppColors.primary, size: 21)
-                  : null,
+              child: icon.isEmpty ? NoPhotoMark(diameter: 36) : null,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -385,14 +392,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final p = context.pal;
 
     return Container(
-      decoration: BoxDecoration(
-        color: p.card,
-        border: Border(top: BorderSide(color: p.divider)),
-      ),
+      decoration: BoxDecoration(color: p.card),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: vertical),
+          padding: EdgeInsets.symmetric(horizontal: 17, vertical: vertical),
           child: child,
         ),
       ),
@@ -462,8 +466,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   child: SizedBox(
                     width: 42,
                     height: 42,
-                    child: Icon(
-                      Icons.send_rounded,
+                    child: AppIcon(
+                      AppIcons.paperPlaneRightFill,
                       size: 20,
                       color: canSend ? Colors.white : p.muted,
                     ),
@@ -484,60 +488,9 @@ DateTime _timeOf(Map<String, dynamic> data) {
   return createdAt is Timestamp ? createdAt.toDate() : DateTime.now();
 }
 
-bool _isSameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
-// ======================================================
-// 日付の区切り（その日の最初のメッセージの上に出す）
-// 今日・昨日はそう書き、ほかは「11月19日(木)」。去年より前は年もつける
-// ======================================================
-
-class _DateDivider extends StatelessWidget {
-  final DateTime date;
-
-  const _DateDivider({required this.date});
-
-  static const _weekdays = ["月", "火", "水", "木", "金", "土", "日"];
-
-  String _label() {
-    final now = DateTime.now();
-    if (_isSameDay(date, now)) return '今日';
-    if (_isSameDay(date, now.subtract(const Duration(days: 1)))) return '昨日';
-
-    final md = '${date.month}月${date.day}日(${_weekdays[date.weekday - 1]})';
-    return date.year == now.year ? md : '${date.year}年$md';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: p.border,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            _label(),
-            style: TextStyle(
-              color: p.secondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ======================================================
 // 吹き出し1つ分
-// 自分：右に青い吹き出し（白い文字）／相手：左に白い吹き出し（枠つき）
+// 自分：右に青い吹き出し（白い文字）／相手：左にうすい灰色の吹き出し
 // 角はすべて同じ丸さ
 // 時刻は吹き出しの横の下にそろえて小さく出す（自分は吹き出しの左、相手は右）
 // ======================================================
@@ -574,15 +527,14 @@ class _MessageBubble extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isMe ? AppColors.primary : p.card,
-            border: isMe ? null : Border.all(color: p.border),
+            color: isMe ? AppColors.primary : p.field,
             // AIサポートと同じく、角を1つだけ小さく丸めて「とがり」をつける
             // （自分は右上、相手は左上）
             borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(isMe ? 18 : 6),
-              topRight: Radius.circular(isMe ? 6 : 18),
-              bottomLeft: const Radius.circular(18),
-              bottomRight: const Radius.circular(18),
+              topLeft: Radius.circular(isMe ? 20 : 6),
+              topRight: Radius.circular(isMe ? 6 : 20),
+              bottomLeft: const Radius.circular(20),
+              bottomRight: const Radius.circular(20),
             ),
           ),
           child: Text(

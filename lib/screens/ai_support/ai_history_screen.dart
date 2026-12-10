@@ -23,8 +23,9 @@ class AiHistoryScreen extends StatefulWidget {
 }
 
 class _AiHistoryScreenState extends State<AiHistoryScreen> {
-  static const Color _blue = AppColors.primary;
-  static const Color _red = AppColors.red;
+  static Color get _blue => AppColors.primary;
+  // AIサポートの見た目は変えないので、前の赤のまま
+  static const Color _red = Color(0xFFE5484D);
 
   // 選択の状態か
   bool _isSelecting = false;
@@ -298,11 +299,7 @@ class _AiHistoryScreenState extends State<AiHistoryScreen> {
                             ? _blue.withValues(alpha: 0.18)
                             : AppColors.primarySoft,
                       ),
-                      child: const Icon(
-                        Icons.forum_outlined,
-                        color: _blue,
-                        size: 30,
-                      ),
+                      child: Icon(Icons.forum_outlined, color: _blue, size: 30),
                     ),
                     const SizedBox(height: 14),
                     Text(
@@ -566,7 +563,7 @@ class _AiHistoryScreenState extends State<AiHistoryScreen> {
                                 ? _blue.withValues(alpha: 0.18)
                                 : AppColors.primarySoft,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.chat_bubble_outline,
                             color: _blue,
                             size: 18,

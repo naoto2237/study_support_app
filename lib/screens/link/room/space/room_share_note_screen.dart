@@ -12,6 +12,7 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/room/space/room_note_edit_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -56,13 +57,14 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return const EmptyMessage(
-                  icon: Icons.cloud_off_rounded,
+                  icon: AppIcons.cloudSlash,
                   text: 'ノートを読み込めませんでした',
                 );
               }
 
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData) {
+                return Center(
                   child: CircularProgressIndicator(color: AppColors.primary),
                 );
               }
@@ -71,7 +73,7 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
 
               if (notes.isEmpty) {
                 return const EmptyMessage(
-                  icon: Icons.description_outlined,
+                  icon: AppIcons.notepad,
                   text: 'まだノートはありません',
                   subText: '右下の「＋」から、最初のノートを作ってみましょう',
                 );
@@ -79,7 +81,7 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
 
               return ListView.separated(
                 // 下は「＋」ボタンに重ならないよう広めにあける
-                padding: const EdgeInsets.fromLTRB(17, 14, 17, 96),
+                padding: const EdgeInsets.fromLTRB(17, 4, 17, 96),
                 itemCount: notes.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (context, index) {
@@ -108,7 +110,7 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
               elevation: 2,
               shape: const CircleBorder(),
               tooltip: 'ノートを作る',
-              child: const Icon(Icons.add_rounded, size: 30),
+              child: const AppIcon(AppIcons.plus, size: 30),
             ),
           ),
         ),
@@ -119,7 +121,7 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
 
 // =========================================================
 // ノート1つ分
-// 左：オレンジのノートのアイコン（ルームの中のボタンと同じ色）
+// 左：緑のノートのアイコン（ルームの中のボタンと同じ色）
 // まん中：題名、本文の書き出し（1行）、「更新：今日 9:15・たろう」
 // =========================================================
 
@@ -157,31 +159,21 @@ class _NoteTile extends StatelessWidget {
     ].join("・");
 
     return Material(
-      color: p.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: p.border),
-      ),
+      color: p.field,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.green.withValues(
-                    alpha: p.isDark ? 0.22 : 0.12,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.description_rounded,
+              SizedBox(
+                width: 28,
+                child: AppIcon(
+                  AppIcons.notepad,
+                  size: 24,
                   color: AppColors.green,
-                  size: 22,
                 ),
               ),
 
@@ -223,7 +215,7 @@ class _NoteTile extends StatelessWidget {
                 ),
               ),
 
-              Icon(Icons.chevron_right_rounded, color: p.muted),
+              AppIcon(AppIcons.caretRight, color: p.muted),
             ],
           ),
         ),

@@ -8,8 +8,11 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
@@ -104,32 +107,34 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
       // roomsに追加
       // -----------------------------------------------------
 
-      final roomRef = await FirebaseFirestore.instance.collection("rooms").add({
-        "title": title,
+      // 圏外でも止まらないように、少し待ったら先へ進む（つながったときに送られる）
+      final roomRef = FirebaseFirestore.instance.collection("rooms").doc();
 
-        "description": description,
+      // ルームと作成者のメンバー登録を、1つの書きこみにまとめる
+      // （片方だけ保存されて、作成者がいないルームができることを防ぐ。圏外でも6秒で先へ進む）
+      final batch = FirebaseFirestore.instance.batch()
+        ..set(roomRef, {
+          "title": title,
 
-        // 0 = 公開
-        // 1 = 非公開
-        "isPublic": _selectedVisibility == 0,
+          "description": description,
 
-        // タグ（ルームを探すときの絞り込みに使う）
-        "tags": _tags,
+          // 0 = 公開
+          // 1 = 非公開
+          "isPublic": _selectedVisibility == 0,
 
-        // ルームを作ったユーザー
-        "ownerId": user.uid,
+          // タグ（ルームを探すときの絞り込みに使う）
+          "tags": _tags,
 
-        // 作成日時
-        "createdAt": FieldValue.serverTimestamp(),
-      });
+          // ルームを作ったユーザー
+          "ownerId": user.uid,
 
-      // -----------------------------------------------------
-      // 作成者をmembersに追加
-      // -----------------------------------------------------
-
-      await roomRef.collection("members").doc(user.uid).set({
-        "joinedAt": FieldValue.serverTimestamp(),
-      });
+          // 作成日時
+          "createdAt": FieldValue.serverTimestamp(),
+        })
+        ..set(roomRef.collection("members").doc(user.uid), {
+          "joinedAt": FieldValue.serverTimestamp(),
+        });
+      await saveOrQueue(batch.commit());
 
       // -----------------------------------------------------
       // 画面遷移
@@ -161,16 +166,14 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
     }
   }
 
-  static const Color _blue = AppColors.primary;
+  static Color get _blue => AppColors.primary;
 
-  // 公開設定の1枚分のカード（押すと選ぶ。選んだカードは青い枠とチェック）
+  // 公開設定の1枚分のカード（押すと選ぶ。選んだカードはうすい青の面とチェック）
   Widget _buildVisibilityOption({
     required int value,
     required IconData icon,
     required String title,
     required String subtitle,
-    required bool isDark,
-    required Color cardColor,
     required Color textColor,
     required Color subtitleColor,
     required Color borderColor,
@@ -178,40 +181,24 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
     final selected = _selectedVisibility == value;
 
     return Material(
-      color: cardColor,
-      borderRadius: BorderRadius.circular(18),
+      color: selected ? context.pal.primarySoft : context.pal.field,
+      borderRadius: BorderRadius.circular(24),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         onTap: () {
           setState(() {
             _selectedVisibility = value;
           });
         },
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? _blue : borderColor,
-              width: selected ? 1.8 : 1,
-            ),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected
-                      ? (isDark
-                            ? _blue.withValues(alpha: 0.2)
-                            : AppColors.primarySoft)
-                      : (isDark ? Colors.white10 : const Color(0xFFF2F3F5)),
-                ),
-                child: Icon(
+              SizedBox(
+                width: 28,
+                child: AppIcon(
                   icon,
-                  size: 22,
+                  size: 24,
                   color: selected ? _blue : subtitleColor,
                 ),
               ),
@@ -254,7 +241,11 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                   ),
                 ),
                 child: selected
-                    ? const Icon(Icons.check, size: 14, color: Colors.white)
+                    ? const AppIcon(
+                        AppIcons.check,
+                        size: 14,
+                        color: Colors.white,
+                      )
                     : null,
               ),
             ],
@@ -268,51 +259,17 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = context.pal.page;
+    final bgColor = context.pal.card;
 
     final cardColor = context.pal.card;
 
-    final textColor = isDark ? Colors.white70 : Colors.black87;
+    final textColor = context.pal.text;
 
-    final subtitleColor = isDark ? Colors.white60 : Colors.black45;
+    final subtitleColor = context.pal.secondary;
 
     final borderColor = isDark ? Colors.grey.shade800 : AppColors.border;
 
     final canCreate = _titleController.text.trim().isNotEmpty && !_isCreating;
-
-    // 見出し（各入力欄の上）
-    Widget label(String text) => Padding(
-      padding: const EdgeInsets.only(left: 2, bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          color: textColor,
-        ),
-      ),
-    );
-
-    // 白い角丸の入力欄（タイトルと説明で共通）
-    InputDecoration fieldDecoration(String hint) => InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(fontSize: 14, height: 1.5, color: subtitleColor),
-      filled: true,
-      fillColor: cardColor,
-      contentPadding: const EdgeInsets.all(16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _blue, width: 1.5),
-      ),
-    );
 
     return GestureDetector(
       onTap: () {
@@ -349,13 +306,13 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
               // ==========================================
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(17, 14, 17, 16),
+                  padding: const EdgeInsets.fromLTRB(17, 4, 17, 16),
 
                   children: [
                     // ==========================================
                     // タイトル
                     // ==========================================
-                    label("ルームのタイトル"),
+                    AppFieldLabel("ルームのタイトル"),
 
                     TextField(
                       controller: _titleController,
@@ -366,7 +323,10 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                       ),
                       cursorColor: _blue,
                       textInputAction: TextInputAction.next,
-                      decoration: fieldDecoration("例）TOEIC800点を目指す仲間のルーム"),
+                      decoration: appFieldDecoration(
+                        context,
+                        "例）TOEIC800点を目指す仲間のルーム",
+                      ),
                     ),
 
                     const SizedBox(height: 20),
@@ -374,7 +334,7 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                     // ==========================================
                     // 説明
                     // ==========================================
-                    label("ルームの説明（なくても作れます）"),
+                    AppFieldLabel("ルームの説明（なくても作れます）"),
 
                     TextField(
                       controller: _descriptionController,
@@ -387,7 +347,10 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                         height: 1.5,
                       ),
                       cursorColor: _blue,
-                      decoration: fieldDecoration("このルームの目的や活動内容を書いてください"),
+                      decoration: appFieldDecoration(
+                        context,
+                        "このルームの目的や活動内容を書いてください",
+                      ),
                     ),
 
                     const SizedBox(height: 20),
@@ -395,7 +358,9 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                     // ==========================================
                     // タグ（いくつかえらぶ。ルームを探すときの絞り込みに使う）
                     // ==========================================
-                    label("タグ（${ProfileOptions.maxRoomTags}つまで・なくても作れます）"),
+                    AppFieldLabel(
+                      "タグ（${ProfileOptions.maxRoomTags}つまで・なくても作れます）",
+                    ),
 
                     RoomTagsField(
                       tags: _tags,
@@ -407,15 +372,13 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                     // ==========================================
                     // 公開設定（2枚のカードから選ぶ）
                     // ==========================================
-                    label("公開設定"),
+                    AppFieldLabel("公開設定"),
 
                     _buildVisibilityOption(
                       value: 0,
-                      icon: Icons.public_rounded,
+                      icon: AppIcons.globe,
                       title: "全体公開",
                       subtitle: "すべてのユーザーが参加できます",
-                      isDark: isDark,
-                      cardColor: cardColor,
                       textColor: textColor,
                       subtitleColor: subtitleColor,
                       borderColor: borderColor,
@@ -425,11 +388,9 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
 
                     _buildVisibilityOption(
                       value: 1,
-                      icon: Icons.lock_outline_rounded,
+                      icon: AppIcons.lock,
                       title: "非公開",
-                      subtitle: "作成者と招待された人だけ参加できます",
-                      isDark: isDark,
-                      cardColor: cardColor,
+                      subtitle: "自分だけが入れます",
                       textColor: textColor,
                       subtitleColor: subtitleColor,
                       borderColor: borderColor,
@@ -443,10 +404,7 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
               // ==========================================
               Container(
                 padding: const EdgeInsets.fromLTRB(17, 10, 17, 12),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  border: Border(top: BorderSide(color: borderColor)),
-                ),
+                decoration: BoxDecoration(color: cardColor),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -456,7 +414,7 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                         child: Text(
                           _errorText!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             color: AppColors.red,
                             fontWeight: FontWeight.w600,
@@ -477,7 +435,7 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                               ? _blue
                               : (isDark
                                     ? Colors.grey.shade800
-                                    : const Color(0xFFE3E7EC)),
+                                    : AppColors.border),
                           disabledForegroundColor: isDark
                               ? Colors.white38
                               : Colors.black38,

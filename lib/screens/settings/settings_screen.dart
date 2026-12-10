@@ -7,17 +7,22 @@
 // ・学習記録の公開／非公開（行のスイッチで、その場で切りかえて保存する）
 // ・使い方ガイド（tutorial_screen.dart を開く）
 // ・ログアウト（確かめてから、サインアウトして初回登録画面へ）
-// ・見た目はほかの画面とそろえて、白いカード（枠つき・角丸16）を並べる
+// ・見た目はほかの画面とそろえて、枠や線を使わず、白い面に直接並べる
 // ・旧ファイル名: setting_screen.dart
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/services/session_cleanup.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/main.dart'; // main.dart の isDarkModeNotifier を使う
 import 'package:study_support_app/screens/start/welcome_screen.dart';
 import 'package:study_support_app/screens/start/tutorial_screen.dart';
 import 'package:study_support_app/screens/settings/blocked_users_screen.dart';
+import 'package:study_support_app/screens/settings/privacy_policy_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
@@ -44,7 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSavingMessages = false;
 
   // ログアウトなど、危ない操作の赤
-  static const Color _red = AppColors.red;
+  static Color get _red => AppColors.red;
 
   @override
   void initState() {
@@ -67,9 +72,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
 
     try {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'allowNonFriendMessages': value,
-      }, SetOptions(merge: true));
+      await saveOrQueue(
+        FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+          'allowNonFriendMessages': value,
+        }, SetOptions(merge: true)),
+      );
     } catch (e) {
       debugPrint('メッセージの設定の保存に失敗しました: $e');
 
@@ -130,9 +137,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
 
     try {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'isPublic': value,
-      }, SetOptions(merge: true));
+      await saveOrQueue(
+        FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+          'isPublic': value,
+        }, SetOptions(merge: true)),
+      );
     } catch (e) {
       debugPrint('公開設定の保存に失敗しました: $e');
 
@@ -168,7 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             backgroundColor: p.card,
             surfaceTintColor: Colors.transparent,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(24),
             ),
             title: Text(
               '先に Google と連携してください',
@@ -191,10 +200,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text(
+                child: Text(
                   'Google と連携する',
                   style: TextStyle(
-                    color: AppColors.primary,
+                    color: AppColors.primaryInk,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -215,7 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           backgroundColor: p.card,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(24),
           ),
           title: Text(
             'ログアウトしますか？',
@@ -236,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text(
+              child: Text(
                 'ログアウト',
                 style: TextStyle(color: _red, fontWeight: FontWeight.bold),
               ),
@@ -246,10 +255,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
 
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+
+    // 終わるまで、待っている印を出す（ほかのところは押せない）
+    final navigator = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: p.card,
+          surfaceTintColor: Colors.transparent,
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              const SizedBox(width: 16),
+              Text(
+                'ログアウトしています…',
+                style: TextStyle(color: p.text, fontSize: 15),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
 
     try {
+      await SessionCleanup.before();
       await GoogleAccount.signOut();
+      await SessionCleanup.after();
 
       if (!mounted) return;
 
@@ -261,6 +300,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e, stackTrace) {
       debugPrint('ログアウトに失敗しました: $e');
       debugPrint(stackTrace.toString());
+
+      if (!mounted) return;
+      navigator.pop();
+      showErrorDialog(context, 'ログアウトできませんでした。\nもう一度お試しください。');
     }
   }
 
@@ -339,7 +382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               backgroundColor: p.card,
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(24),
               ),
               title: Text(
                 'アカウントを削除',
@@ -379,10 +422,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     autofocus: true,
                     onChanged: (_) => setDialogState(() {}),
                     style: TextStyle(color: p.text, fontSize: 15),
-                    decoration: InputDecoration(
+                    decoration: appFieldDecoration(context, '').copyWith(
                       // はじめから「@」を出しておく（自分で打たなくてよい）
                       prefixIcon: Padding(
-                        padding: const EdgeInsets.only(left: 12, right: 2),
+                        padding: const EdgeInsets.only(left: 18, right: 2),
                         child: Text(
                           '@',
                           style: TextStyle(
@@ -396,18 +439,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         minWidth: 0,
                         minHeight: 0,
                       ),
-                      isDense: true,
-                      filled: true,
-                      fillColor: p.field,
                       // 「@」のすぐ右から文字が始まるよう、左の余白は小さく
-                      contentPadding: const EdgeInsets.fromLTRB(2, 12, 12, 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
+                      contentPadding: const EdgeInsets.fromLTRB(2, 15, 18, 15),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: _red, width: 1.5),
+                        borderRadius: BorderRadius.circular(appFieldRadius),
+                        borderSide: BorderSide(color: _red, width: 1.5),
                       ),
                     ),
                   ),
@@ -447,7 +483,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const PopScope(
+      builder: (_) => PopScope(
         canPop: false,
         child: Center(
           child: CircularProgressIndicator(color: AppColors.primary),
@@ -493,65 +529,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // 共通の部品
   // ==============================================================
 
-  // うすい青の角丸の四角にのせたアイコン（Link のメニューと同じ形）
-  Widget _iconBox(IconData icon, {double size = 40, Color? color}) {
-    final p = context.pal;
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color == null ? p.primarySoft : color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(size * 0.27),
-      ),
-      child: Icon(icon, size: size * 0.55, color: color ?? AppColors.primary),
+  // 行の左のアイコン（色つきの丸は置かず、線のアイコンだけ）
+  Widget _iconBox(IconData icon, {Color? color}) {
+    return SizedBox(
+      width: 28,
+      child: AppIcon(icon, size: 24, color: color ?? AppColors.primary),
     );
   }
 
   Widget _sectionTitle(String title) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      padding: const EdgeInsets.fromLTRB(17, 0, 17, 6),
       child: Text(
         title,
         style: TextStyle(
-          color: context.pal.secondary,
-          fontSize: 13,
+          color: context.pal.text,
+          fontSize: 18,
           fontWeight: FontWeight.bold,
         ),
       ),
     );
   }
 
-  Widget _card(List<Widget> rows) {
-    final p = context.pal;
-
-    final children = <Widget>[];
-
-    for (int i = 0; i < rows.length; i++) {
-      children.add(rows[i]);
-
-      if (i != rows.length - 1) {
-        children.add(
-          Divider(height: 1, thickness: 1, indent: 68, color: p.divider),
-        );
-      }
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Material(
-          color: Colors.transparent,
-          child: Column(children: children),
-        ),
-      ),
-    );
-  }
+  // 行のまとまり（枠や線は使わず、白い面に直接並べる）
+  Widget _card(List<Widget> rows) => Column(children: rows);
 
   // 設定の1行（左にアイコン、まん中に名前と説明、右にスイッチか「>」）
   Widget _row({
@@ -561,16 +562,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Widget? trailing,
     VoidCallback? onTap,
     Color? color,
+    // アイコンだけの色（中身に合わせて使い分ける。ふだんは青）
+    Color? iconColor,
   }) {
     final p = context.pal;
 
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
         child: Row(
           children: [
-            _iconBox(icon, color: color),
+            _iconBox(icon, color: color ?? iconColor),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -594,8 +597,150 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             ?trailing,
           ],
+        ),
+      ),
+    );
+  }
+
+  // 色の見本の丸
+  Widget _colorDot(ThemeColor c, {double size = 40}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: AppColors.shown(c),
+        shape: BoxShape.circle,
+        // 暗い画面でも、丸のふちが背景にとけないようにする
+        border: AppColors.isDark
+            ? Border.all(color: Colors.white24, width: 1)
+            : null,
+      ),
+    );
+  }
+
+  // テーマの色をえらぶ（下から出る画面。押すと、その場でアプリ全体の色が変わる）
+  Future<void> _pickThemeColor() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.pal.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) {
+        return ValueListenableBuilder<ThemeColor>(
+          valueListenable: AppColors.choice,
+          builder: (sheetContext, now, _) {
+            final p = sheetContext.pal;
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(17, 24, 17, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'テーマの色',
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'ボタン・選んでいるタブ・グラフ・ホームの景色の色が変わります',
+                      style: TextStyle(color: p.secondary, fontSize: 13),
+                    ),
+                    const SizedBox(height: 20),
+                    // 1段に3つずつ、同じ幅で並べる（小さいスマホでも、ばらばらにならない）
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final width = (box.maxWidth - 8 * 2) / 3;
+
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 16,
+                          children: [
+                            for (final c in ThemeColor.all)
+                              _colorChoice(
+                                c,
+                                width: width,
+                                selected: c.id == now.id,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // 色の見本1つ（丸と名前。えらんでいる色には、白いチェックと外側の輪）
+  Widget _colorChoice(
+    ThemeColor c, {
+    required double width,
+    required bool selected,
+  }) {
+    final p = context.pal;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: c.name,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => AppColors.choice.value = c,
+        child: SizedBox(
+          width: width,
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected
+                        ? (AppColors.isDark ? Colors.white : AppColors.shown(c))
+                        : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    _colorDot(c),
+                    if (selected)
+                      const AppIcon(
+                        AppIcons.check,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                c.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? p.text : p.secondary,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -607,6 +752,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onChanged: onChanged,
       activeThumbColor: Colors.white,
       activeTrackColor: AppColors.primary,
+      // オフのときは、うすい灰色の面に白い丸（枠は出さない）
+      inactiveThumbColor: Colors.white,
+      inactiveTrackColor: context.pal.isDark
+          ? Colors.white24
+          : const Color(0xFFC9D0D8),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     );
   }
 
@@ -623,7 +774,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final p = context.pal;
 
         return Scaffold(
-          backgroundColor: p.page,
+          backgroundColor: p.card,
           appBar: AppBar(
             // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
             titleSpacing: 0,
@@ -643,7 +794,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             iconTheme: IconThemeData(color: p.text),
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(17, 18, 17, 32),
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
             children: [
               // ------------------------------------------
               // アプリの設定
@@ -651,7 +802,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _sectionTitle('アプリの設定'),
               _card([
                 _row(
-                  icon: Icons.dark_mode_outlined,
+                  icon: AppIcons.moon,
                   title: 'ダークモード',
                   subtitle: isDark ? '暗い色の画面にしています' : '明るい色の画面にしています',
                   trailing: _switch(
@@ -661,10 +812,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => isDarkModeNotifier.value = !isDark,
                 ),
                 _row(
-                  icon: _isPublic
-                      ? Icons.lock_open_rounded
-                      : Icons.lock_outline_rounded,
+                  icon: AppIcons.palette,
+                  title: 'テーマの色',
+                  subtitle: 'いまの色：${AppColors.choice.value.name}',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _colorDot(AppColors.choice.value, size: 20),
+                      const SizedBox(width: 4),
+                      AppIcon(AppIcons.caretRight, color: p.muted, size: 24),
+                    ],
+                  ),
+                  onTap: _pickThemeColor,
+                ),
+                _row(
+                  icon: _isPublic ? AppIcons.lockOpen : AppIcons.lock,
                   title: '学習記録を公開する',
+                  iconColor: AppColors.green,
                   subtitle: _isLoadingPrivacy
                       ? '読み込み中…'
                       : (_isPublic
@@ -679,8 +843,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : () => _setPublic(!_isPublic),
                 ),
                 _row(
-                  icon: Icons.chat_bubble_outline_rounded,
+                  icon: AppIcons.chatCircle,
                   title: '友達以外からのメッセージ',
+                  iconColor: AppColors.orange,
                   subtitle: _isLoadingPrivacy
                       ? '読み込み中…'
                       : (_allowMessages
@@ -697,11 +862,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : () => _setAllowMessages(!_allowMessages),
                 ),
                 _row(
-                  icon: Icons.block_rounded,
+                  icon: AppIcons.prohibit,
                   title: 'ブロックした人',
+                  iconColor: AppColors.red,
                   subtitle: 'ブロックの解除はここから',
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
+                  trailing: AppIcon(
+                    AppIcons.caretRight,
                     color: p.muted,
                     size: 24,
                   ),
@@ -713,7 +879,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ]),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 26),
 
               // ------------------------------------------
               // アプリについて
@@ -721,11 +887,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _sectionTitle('アプリについて'),
               _card([
                 _row(
-                  icon: Icons.help_outline_rounded,
+                  icon: AppIcons.question,
                   title: '使い方ガイド',
                   subtitle: 'それぞれの画面でできること',
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
+                  trailing: AppIcon(
+                    AppIcons.caretRight,
                     color: p.muted,
                     size: 24,
                   ),
@@ -735,9 +901,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
+                _row(
+                  icon: AppIcons.shieldCheck,
+                  title: 'プライバシーポリシー',
+                  iconColor: AppColors.green,
+                  subtitle: '集める情報と、その使い方',
+                  trailing: AppIcon(
+                    AppIcons.caretRight,
+                    color: p.muted,
+                    size: 24,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PrivacyPolicyScreen(),
+                    ),
+                  ),
+                ),
               ]),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 26),
 
               // ------------------------------------------
               // アカウント
@@ -747,20 +929,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // Google と連携（連携ずみなら、メールアドレスを出すだけ）
                 if (GoogleAccount.isLinked)
                   _row(
-                    icon: Icons.verified_user_outlined,
+                    icon: AppIcons.shieldCheck,
                     title: 'Google と連携ずみ',
+                    iconColor: AppColors.green,
                     subtitle: GoogleAccount.email.isNotEmpty
                         ? GoogleAccount.email
                         : '機種を変えても、「Google で続ける」で戻れます',
                   )
                 else
                   _row(
-                    icon: Icons.link_rounded,
+                    icon: AppIcons.link,
                     title: 'Google と連携',
                     subtitle: '機種を変えても、データを引きつげるようにします',
                     onTap: _isLinking ? null : _linkGoogle,
                     trailing: _isLinking
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
@@ -771,13 +954,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : null,
                   ),
                 _row(
-                  icon: Icons.logout_rounded,
+                  icon: AppIcons.signOut,
                   title: 'ログアウト',
                   color: _red,
                   onTap: _confirmLogout,
                 ),
                 _row(
-                  icon: Icons.person_remove_outlined,
+                  icon: AppIcons.trash,
                   title: 'アカウントを削除',
                   subtitle: 'すべてのデータを消して、アプリをやめます',
                   color: _red,

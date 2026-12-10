@@ -13,6 +13,8 @@ import 'package:study_support_app/screens/mypage/custom_profile_fields.dart';
 import 'package:study_support_app/screens/mypage/profile_activity.dart';
 import 'package:study_support_app/screens/record/my_record/study_record_row.dart';
 import 'package:study_support_app/data/profile_options.dart';
+import 'package:study_support_app/data/user_id.dart';
+import 'package:study_support_app/services/qna_notifier.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/option_picker.dart';
 
@@ -32,6 +34,20 @@ void main() {
       expect(StudyRecordRow.formatStudyTime(3600), '1時間0分');
       expect(StudyRecordRow.formatStudyTime(3 * 3600 + 25 * 60 + 9), '3時間25分');
     });
+  });
+
+  test('ユーザーIDは、英数字と_で3文字以上。@は自動でつく', () {
+    expect(normalizeUserId('study_1'), '@study_1');
+    expect(normalizeUserId('@study_1'), '@study_1');
+    expect(userIdProblem('@study_1'), isNull);
+    for (final bad in ['', '@', '@ab', '@たろう', '@@abc', 'a b c']) {
+      expect(userIdProblem(bad), isNotNull, reason: bad);
+    }
+  });
+
+  test('Q&Aの通知は、自分をのぞき、同じ人には1回だけ届く', () {
+    expect(QnaNotifier.receivers(['a', 'a', '', 'me'], 'me'), {'a'});
+    expect(QnaNotifier.receivers(['me'], 'me'), isEmpty);
   });
 
   group('日付（ProfileActivity）', () {
@@ -121,7 +137,7 @@ void main() {
 
     testWidgets('「指定なし」は、多くてもいちばん後ろ', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           home: Scaffold(
             body: StudyRecordRow(
               dateId: '2026-11-18',
@@ -143,7 +159,7 @@ void main() {
 
     testWidgets('多い順に、教科と時間が出る', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           home: Scaffold(
             body: StudyRecordRow(
               dateId: '2026-11-18',

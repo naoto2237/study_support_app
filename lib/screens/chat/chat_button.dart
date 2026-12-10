@@ -11,6 +11,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/chat/chat_list_screen.dart';
 import 'package:study_support_app/screens/notification/notification_bell.dart';
@@ -76,7 +77,7 @@ class _ChatButtonState extends State<ChatButton> {
           icon: Stack(
             clipBehavior: Clip.none,
             children: [
-              Icon(Icons.chat_outlined, color: widget.color),
+              AppIcon(AppIcons.chatCircle, size: 25, color: widget.color),
               if (count > 0)
                 Positioned(
                   right: -5,

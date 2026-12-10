@@ -1,127 +1,88 @@
 // ======================================================================
-// 【画面】ルーム（「作成」タブと「検索」タブ）
+// 【画面】ルーム（「自分のルーム」と「ルームをさがす」の切りかえ）
 //
 // 主なクラス: RoomScreen
 // 開き方: Link 画面の「ルーム」
-// ・作成タブ: create_tab/create_room_tab.dart
-// ・検索タブ: search_tab/search_room_tab.dart
+// ・自分のルーム: create_tab/create_room_tab.dart（ルームを作る・作ったルーム）
+// ・ルームをさがす: search_tab/search_room_tab.dart（公開ルーム）
+// ・切りかえても、それぞれの入力やスクロールの位置は残す（IndexedStack）
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
+import 'package:study_support_app/screens/link/link_widgets.dart';
 import 'package:study_support_app/screens/link/room/create_tab/create_room_tab.dart';
 import 'package:study_support_app/screens/link/room/search_tab/search_room_tab.dart';
-import 'package:study_support_app/screens/notification/notification_screen.dart';
-import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/screens/notification/notification_bell.dart';
 
-class RoomScreen extends StatelessWidget {
+class RoomScreen extends StatefulWidget {
   const RoomScreen({super.key});
 
   @override
+  State<RoomScreen> createState() => _RoomScreenState();
+}
+
+class _RoomScreenState extends State<RoomScreen> {
+  int _tab = 0;
+
+  @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = context.pal.card;
-    final textColor = isDark ? Colors.white70 : Colors.black;
-    final unselectedLabelColor = isDark ? Colors.white54 : Colors.black45;
+    final p = context.pal;
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: context.pal.page,
-
-        appBar: AppBar(
-          // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
-          titleSpacing: 0,
-          backgroundColor: cardColor,
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-          centerTitle: false,
-
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back, color: textColor),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
-          title: Text(
-            "ルーム",
-            style: TextStyle(
-              color: textColor,
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 7),
-              child: IconButton(
-                icon: Icon(Icons.notifications_none, color: textColor),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const NotificationScreen(),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-          bottom: TabBar(
-            // 選んだタブの下線は、タブの幅いっぱいの長い線にする
-            indicatorSize: TabBarIndicatorSize.tab,
-
-            indicator: const UnderlineTabIndicator(
-              borderSide: BorderSide(color: AppColors.primary, width: 3),
-            ),
-
-            labelColor: AppColors.primary,
-            unselectedLabelColor: unselectedLabelColor,
-
-            tabs: const [
-              Tab(
-                child: Row(
-                  // アイコンと文字を、まん中に寄せて並べる
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.group_add_outlined, size: 20),
-                    SizedBox(width: 6),
-                    Text(
-                      "作る",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              Tab(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.search, size: 20),
-                    SizedBox(width: 6),
-                    Text(
-                      "探す",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return Scaffold(
+      backgroundColor: p.page,
+      appBar: AppBar(
+        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
+        titleSpacing: 0,
+        backgroundColor: p.page,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        leading: IconButton(
+          icon: AppIcon(AppIcons.arrowLeft, color: p.text),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          "ルーム",
+          style: TextStyle(
+            color: p.text,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
           ),
         ),
-
-        body: const TabBarView(children: [CreateRoomTab(), SearchRoomTab()]),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 7),
+            child: NotificationBellButton(
+              color: p.text,
+              badgeBorderColor: p.page,
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+            child: LinkSegmented(
+              labels: const ["自分のルーム", "ルームをさがす"],
+              selected: _tab,
+              onSelected: (i) {
+                FocusScope.of(context).unfocus();
+                setState(() => _tab = i);
+              },
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: const [CreateRoomTab(), SearchRoomTab()],
+            ),
+          ),
+        ],
       ),
     );
   }

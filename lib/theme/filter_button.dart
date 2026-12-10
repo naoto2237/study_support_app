@@ -7,6 +7,7 @@
 // ・えらんでいるときは、青い丸いボタンに、えらんだものを出す
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -21,12 +22,16 @@ class FilterButton extends StatelessWidget {
   final String? value;
   final ValueChanged<String?> onChanged;
 
+  // 青いカードの上に置くか（えらんでいるものを白、ほかを濃い青にする）
+  final bool onBlue;
+
   const FilterButton({
     super.key,
     required this.title,
     required this.options,
     required this.value,
     required this.onChanged,
+    this.onBlue = false,
   });
 
   @override
@@ -34,11 +39,16 @@ class FilterButton extends StatelessWidget {
     final p = context.pal;
     final active = value != null;
 
+    final background = onBlue
+        ? (active ? Colors.white : AppColors.primaryDeep)
+        : (active ? AppColors.primary : p.primarySoft);
+    final foreground = onBlue
+        ? (active ? AppColors.primaryDeep : Colors.white)
+        : (active ? Colors.white : p.primaryText);
+
     return Material(
-      color: active ? AppColors.primary : p.card,
-      shape: StadiumBorder(
-        side: BorderSide(color: active ? AppColors.primary : p.border),
-      ),
+      color: background,
+      shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: () async {
@@ -53,7 +63,7 @@ class FilterButton extends StatelessWidget {
           onChanged(picked.isEmpty ? null : picked);
         },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -62,15 +72,11 @@ class FilterButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: active ? Colors.white : p.text,
+                  color: foreground,
                 ),
               ),
               const SizedBox(width: 2),
-              Icon(
-                Icons.expand_more_rounded,
-                size: 18,
-                color: active ? Colors.white : p.secondary,
-              ),
+              AppIcon(AppIcons.caretDown, size: 18, color: foreground),
             ],
           ),
         ),

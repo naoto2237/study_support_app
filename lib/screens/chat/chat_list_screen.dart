@@ -16,6 +16,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/chat/chat_permission.dart';
 import 'package:study_support_app/screens/chat/chat_room_screen.dart';
@@ -157,7 +158,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     final uid = _uid;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
 
       appBar: AppBar(
         // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
@@ -181,33 +182,47 @@ class _ChatListScreenState extends State<ChatListScreen>
         // タブ
         // ======================================================
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
+          preferredSize: const Size.fromHeight(56),
           child: Container(
-            color: p.card,
+            height: 44,
+            margin: const EdgeInsets.fromLTRB(17, 2, 17, 10),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: p.primarySoft,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            // 選んだタブは、青い角丸の面にする（学習記録・ルームと同じ）
             child: TabBar(
               controller: _tabController,
-
-              // 選んだタブの下線は、タブの幅いっぱいの長い線にする
-              // （学習記録・ルームのタブと同じ）
               indicatorSize: TabBarIndicatorSize.tab,
-              indicator: const UnderlineTabIndicator(
-                borderSide: BorderSide(color: AppColors.primary, width: 3),
+              indicator: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(18),
               ),
-              labelColor: AppColors.primary,
-              unselectedLabelColor: Colors.grey,
-              dividerColor: p.divider,
+              dividerColor: Colors.transparent,
+              splashBorderRadius: BorderRadius.circular(18),
+              labelColor: Colors.white,
+              unselectedLabelColor: p.isDark
+                  ? Colors.white70
+                  : AppColors.primaryDeep,
 
               tabs: const [
                 Tab(
                   child: Text(
                     "友達",
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14.5,
+                    ),
                   ),
                 ),
                 Tab(
                   child: Text(
                     "探す",
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14.5,
+                    ),
                   ),
                 ),
               ],
@@ -217,7 +232,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       ),
 
       body: uid == null
-          ? const EmptyMessage(icon: Icons.login_rounded, text: 'ログインしてください')
+          ? const EmptyMessage(icon: AppIcons.signIn, text: 'ログインしてください')
           : TabBarView(
               controller: _tabController,
               children: [
@@ -264,7 +279,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                     Expanded(
                       child: (_searchText.isEmpty && !_hasFilter)
                           ? const EmptyMessage(
-                              icon: Icons.person_search_outlined,
+                              icon: AppIcons.userFocus,
                               text:
                                   // 1行が長いと変なところで折り返すので、短く区切る
                                   '名前・ユーザーIDを入れるか\n学年や目標で絞り込んで\nチャットする相手を探しましょう',
@@ -282,7 +297,7 @@ class _ChatListScreenState extends State<ChatListScreen>
   // 検索バー
   // =====================================================
   // ユーザー検索（user_search_screen.dart）の検索欄と同じ見た目：
-  // 白い丸い面だけで浮かせ、入力中だけ青い枠
+  // うすい青の丸い面。入力中だけ青い枠
   Widget _buildSearchBar() {
     final p = context.pal;
 
@@ -296,7 +311,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(17, 14, 17, 8),
+      padding: const EdgeInsets.fromLTRB(17, 4, 17, 8),
       child: TextField(
         controller: _searchController,
         style: TextStyle(color: p.text, fontSize: 15),
@@ -307,7 +322,7 @@ class _ChatListScreenState extends State<ChatListScreen>
           hintText: '名前かユーザーIDで検索',
           hintStyle: TextStyle(color: p.muted, fontSize: 15),
           filled: true,
-          fillColor: p.card,
+          fillColor: p.primarySoft,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 4,
@@ -315,13 +330,13 @@ class _ChatListScreenState extends State<ChatListScreen>
           ),
           prefixIcon: Padding(
             padding: const EdgeInsets.only(left: 12, right: 4),
-            child: Icon(Icons.search_rounded, color: p.muted),
+            child: AppIcon(AppIcons.magnifyingGlass, color: p.muted),
           ),
           prefixIconConstraints: const BoxConstraints(minWidth: 44),
           suffixIcon: _searchText.isNotEmpty
               ? IconButton(
                   tooltip: "消す",
-                  icon: Icon(Icons.cancel_rounded, size: 20, color: p.muted),
+                  icon: AppIcon(AppIcons.xCircleFill, size: 20, color: p.muted),
                   onPressed: () {
                     _searchController.clear();
                     _setSearchText("");
@@ -356,13 +371,13 @@ class _ChatListScreenState extends State<ChatListScreen>
           builder: (context, chatSnapshot) {
             if (friendSnapshot.hasError) {
               return const EmptyMessage(
-                icon: Icons.cloud_off_rounded,
+                icon: AppIcons.cloudSlash,
                 text: '友達一覧を取得できませんでした',
               );
             }
 
             if (!friendSnapshot.hasData) {
-              return const Center(
+              return Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
@@ -401,24 +416,21 @@ class _ChatListScreenState extends State<ChatListScreen>
 
             if (friends.isEmpty && others.isEmpty) {
               return const EmptyMessage(
-                icon: Icons.people_outline_rounded,
+                icon: AppIcons.users,
                 text: 'まだ友達がいません',
                 subText: '「探す」から学習仲間を見つけましょう',
               );
             }
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              padding: const EdgeInsets.fromLTRB(0, 6, 0, 32),
               children: [
                 if (friends.isNotEmpty)
                   _Section(
                     title: '友達',
                     children: [
                       for (int i = 0; i < friends.length; i++)
-                        _ChatRow(
-                          talk: friends[i],
-                          showDivider: i < friends.length - 1,
-                        ),
+                        _ChatRow(talk: friends[i]),
                     ],
                   ),
 
@@ -430,10 +442,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                     title: '友達以外からのメッセージ',
                     children: [
                       for (int i = 0; i < others.length; i++)
-                        _ChatRow(
-                          talk: others[i],
-                          showDivider: i < others.length - 1,
-                        ),
+                        _ChatRow(talk: others[i]),
                     ],
                   ),
               ],
@@ -460,13 +469,13 @@ class _ChatListScreenState extends State<ChatListScreen>
           builder: (context, userSnapshot) {
             if (userSnapshot.hasError) {
               return const EmptyMessage(
-                icon: Icons.cloud_off_rounded,
+                icon: AppIcons.cloudSlash,
                 text: 'ユーザーの検索に失敗しました',
               );
             }
 
             if (!userSnapshot.hasData) {
-              return const Center(
+              return Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
@@ -483,13 +492,13 @@ class _ChatListScreenState extends State<ChatListScreen>
 
             if (users.isEmpty) {
               return const EmptyMessage(
-                icon: Icons.search_off_rounded,
+                icon: AppIcons.magnifyingGlassMinus,
                 text: 'ユーザーが見つかりませんでした',
               );
             }
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: const EdgeInsets.fromLTRB(0, 6, 0, 32),
               children: [
                 _Section(
                   children: [
@@ -500,7 +509,6 @@ class _ChatListScreenState extends State<ChatListScreen>
                           savedName: 'ユーザー',
                           chat: null,
                         ),
-                        showDivider: i < users.length - 1,
                         isSearchResult: true,
                       ),
                   ],
@@ -545,7 +553,7 @@ class _Talk {
 }
 
 // ======================================================
-// 見出しと、白いカード（枠つき・角丸16）
+// 見出しと、人の行（枠や線は使わず、白い面に直接並べる）
 // ======================================================
 
 class _Section extends StatelessWidget {
@@ -563,29 +571,17 @@ class _Section extends StatelessWidget {
       children: [
         if (title != null)
           Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            padding: const EdgeInsets.fromLTRB(17, 0, 17, 6),
             child: Text(
               title!,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: p.secondary,
+                color: p.text,
               ),
             ),
           ),
-        Container(
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          // 枠線は中身の上に描く（中の行の色で、角の枠線が隠れないように）
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: p.border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: children),
-        ),
+        Column(children: children),
       ],
     );
   }
@@ -599,14 +595,9 @@ class _Section extends StatelessWidget {
 
 class _ChatRow extends StatelessWidget {
   final _Talk talk;
-  final bool showDivider;
   final bool isSearchResult;
 
-  const _ChatRow({
-    required this.talk,
-    required this.showDivider,
-    this.isSearchResult = false,
-  });
+  const _ChatRow({required this.talk, this.isSearchResult = false});
 
   // 今日なら「14:05」、昨日なら「昨日」、それより前は「11/3」
   static String _timeText(DateTime time) {
@@ -659,25 +650,14 @@ class _ChatRow extends StatelessWidget {
             );
           },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: showDivider
-                ? BoxDecoration(
-                    border: Border(bottom: BorderSide(color: p.divider)),
-                  )
-                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 24,
+                  radius: 27,
                   backgroundColor: AppColors.primarySoft,
                   backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-                  child: icon.isEmpty
-                      ? const Icon(
-                          Icons.person,
-                          color: AppColors.primary,
-                          size: 27,
-                        )
-                      : null,
+                  child: icon.isEmpty ? NoPhotoMark(diameter: 54) : null,
                 ),
 
                 const SizedBox(width: 12),
@@ -691,7 +671,7 @@ class _ChatRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: p.text,
                         ),
@@ -725,8 +705,8 @@ class _ChatRow extends StatelessWidget {
                               padding: const EdgeInsets.only(top: 3),
                               child: Row(
                                 children: [
-                                  Icon(
-                                    Icons.speaker_notes_off_outlined,
+                                  AppIcon(
+                                    AppIcons.chatCircleSlash,
                                     size: 13,
                                     color: p.muted,
                                   ),
@@ -773,7 +753,7 @@ class _ChatRow extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           alignment: Alignment.center,
                           child: Text(
@@ -789,7 +769,7 @@ class _ChatRow extends StatelessWidget {
                     ],
                   )
                 else
-                  Icon(Icons.chevron_right_rounded, color: p.muted, size: 22),
+                  AppIcon(AppIcons.caretRight, color: p.muted, size: 22),
               ],
             ),
           ),

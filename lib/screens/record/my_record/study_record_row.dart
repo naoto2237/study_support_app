@@ -4,16 +4,20 @@
 // 主なクラス: StudyRecordRow
 // 表示される場所: 最近の学習記録（recent_records_section.dart）
 //               学習記録の一覧（all_study_records_screen.dart）
-// ・左：日にちと曜日（土は青、日は赤。グラフの日付と同じ色）
-// ・まん中：「11月12日」と、学習時間の長さを表すバー（今日は「今日」の印つき）
+// ・左：月日と曜日（土は青、日は赤。グラフの日付と同じ色）
+// ・まん中：学習時間の長さを表すバー（今日は「今日」の印つき）
 // ・右：学習時間
 // ・教科をえらんで計った日は、バーの下に教科ごとの時間（例：数学 1時間10分）
 //   教科をえらばずに計った分は「指定なし」としていちばん後ろに出す
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/time_spans.dart';
 
 class StudyRecordRow extends StatelessWidget {
   // "2026-11-12" の形の日付
@@ -53,14 +57,14 @@ class StudyRecordRow extends StatelessWidget {
   //   （教科の時間が1つもない日は、合計だけで十分なので、何も入れない）
   static Map<String, int> subjectsOf(Map<String, dynamic>? data) {
     final raw = data?["subjects"];
-    if (raw is! Map) return const {};
+    if (raw is! Map) return {};
 
     final result = <String, int>{};
     raw.forEach((name, value) {
       final seconds = (value as num?)?.toInt() ?? 0;
       if (seconds > 0) result[name.toString()] = seconds;
     });
-    if (result.isEmpty) return const {};
+    if (result.isEmpty) return {};
 
     final total = (data?["studyTime"] as num?)?.toInt() ?? 0;
     final assigned = result.values.fold<int>(0, (sum, s) => sum + s);
@@ -80,8 +84,8 @@ class StudyRecordRow extends StatelessWidget {
   static const _weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 
   // 土日の色（グラフの日付の色と合わせる）
-  static const _saturdayColor = AppColors.primary;
-  static const _sundayColor = AppColors.red;
+  static Color get _saturdayColor => AppColors.primary;
+  static Color get _sundayColor => AppColors.red;
 
   bool _isToday(DateTime date) {
     final now = DateTime.now();
@@ -151,20 +155,25 @@ class StudyRecordRow extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  "${date.day}",
-                  style: TextStyle(
-                    color: isToday ? Colors.white : textColor,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    height: 1.1,
+                // 「12/31」も、四角からはみ出さない
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    "${date.month}/${date.day}",
+                    textScaler: TextScaler.noScaling,
+                    style: GoogleFonts.outfit(
+                      color: isToday ? Colors.white : textColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                    ),
                   ),
                 ),
                 Text(
                   _weekdays[date.weekday - 1],
                   style: TextStyle(
                     color: isToday ? Colors.white : _weekdayColor(date),
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     height: 1.2,
                   ),
@@ -182,39 +191,17 @@ class StudyRecordRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      "${date.month}月${date.day}日",
-                      style: TextStyle(color: secondaryColor, fontSize: 12),
+                if (isToday) ...[
+                  Text(
+                    "今日",
+                    style: TextStyle(
+                      color: context.pal.primaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
                     ),
-                    if (isToday) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white10
-                              : AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          "今日",
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-
-                const SizedBox(height: 7),
+                  ),
+                  const SizedBox(height: 5),
+                ],
 
                 ClipRRect(
                   borderRadius: BorderRadius.circular(3),
@@ -225,7 +212,7 @@ class StudyRecordRow extends StatelessWidget {
                         widthFactor: ratio.clamp(0.0, 1.0),
                         child: Container(
                           height: 6,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [
                                 AppColors.primaryLight,
@@ -250,7 +237,7 @@ class StudyRecordRow extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
+                            AppIcon(
                               ProfileOptions.subjectIcon(entry.key),
                               size: 13,
                               color: AppColors.primary,
@@ -280,14 +267,17 @@ class StudyRecordRow extends StatelessWidget {
           // 右：学習時間
           // ------------------------------------------------------
           SizedBox(
-            width: 78,
-            child: Text(
-              formatStudyTime(seconds),
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                color: seconds > 0 ? textColor : secondaryColor,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+            width: 88,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text.rich(
+                TextSpan(
+                  children: timeSpans(
+                    formatStudyTime(seconds),
+                    color: seconds > 0 ? textColor : secondaryColor,
+                  ),
+                ),
               ),
             ),
           ),

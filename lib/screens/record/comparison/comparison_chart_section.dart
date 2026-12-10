@@ -1,15 +1,16 @@
 // ======================================================================
-// 【部品】比較グラフ（週／月／年）
+// 【部品】学習時間の比較（週／月／年。合計の横の棒・差と、棒グラフ）
 //
 // 主なクラス: ComparisonChartSection
 // ・「あなた」と「全体平均」の学習時間を、棒を2本ならべて比べる
 // ・週：月曜～日曜の日ごと／月：カレンダーの週ごと／年：月ごと
 // ・「<」「>」で前・次の週（月・年）へ動かせる（学習記録の推移と同じ。_offset）
 // ・全体平均 ＝ その日（週・月）の全員の学習時間の合計 ÷ 全体のユーザー数
-//   （勉強しなかった人も0時間として平均に入れる。上の「学習時間の比較」と同じ考え方）
+//   （勉強しなかった人も0時間として平均に入れる）
 // ・特定のユーザーでは、全体平均の代わりに選んだ相手（partner）の棒を出す
 //   （相手の今日の分は、相手のアプリが保存した値）
 // ・あなたの今日の分は、タイマーの今の値（todayStudySeconds）を使う
+// ・記録は「比較する」を押したときに読む
 // ・見た目は「自分の記録」のグラフ（study_time_chart_section.dart）とそろえる
 // ・使うデータ: users, users/{uid}/studyRecords
 // ・旧ファイル名: comparison_screen3.dart
@@ -18,11 +19,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/screens/record/chart_tooltip_layout.dart';
 import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart';
 
@@ -77,7 +80,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   // 吹き出しを置くときはこの幅を足す
   static const double _leftAxisWidth = 36;
 
-  bool isLoading = true;
+  bool isLoading = false;
   bool hasError = false;
 
   // 自分の記録（"2026-11-12" → 秒）
@@ -89,13 +92,20 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   // ユーザーごとの記録（uid → "2026-11-12" → 秒）。選んだ相手の棒に使う
   final Map<String, Map<String, int>> recordsByUser = {};
 
+  // 学習記録を非公開にしている人（自分はのぞく）
+  final Set<String> _privateUids = {};
+
+  // 何回目の読みこみか（続けて押したとき、古い結果を捨てるため）
+  int _loadCount = 0;
+
   // 全体のユーザー数（平均の割る数）
   int userCount = 0;
 
   static const _weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 
-  // 全体平均の棒の色
-  static const _averageColor = Color(0xFFBDBDBD);
+  // 全体平均の棒の色（明るい画面では、白の上でも見える濃さの灰色）
+  static Color get _averageColor =>
+      AppColors.isDark ? const Color(0xFFBDBDBD) : const Color(0xFF8E959C);
 
   bool get _showAverage => widget.comparisonTarget == "全体のユーザー";
 
@@ -113,16 +123,20 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   @override
   void initState() {
     super.initState();
-    _loadRecords();
+    if (widget.isCompared) _loadRecords();
   }
 
   @override
   void didUpdateWidget(covariant ComparisonChartSection oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // 全体のユーザーの絞り込みを変えたら、読みなおす
-    if (oldWidget.grade != widget.grade || oldWidget.goal != widget.goal) {
-      setState(() => isLoading = true);
+    // はじめて「比較する」を押したときと、相手や絞り込みを変えて押したときに読む
+    if (widget.isCompared &&
+        (!oldWidget.isCompared ||
+            oldWidget.comparisonTarget != widget.comparisonTarget ||
+            oldWidget.partner?.uid != widget.partner?.uid ||
+            oldWidget.grade != widget.grade ||
+            oldWidget.goal != widget.goal)) {
       _loadRecords();
     }
   }
@@ -132,6 +146,9 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   // ==============================================================
 
   Future<void> _loadRecords() async {
+    final load = ++_loadCount;
+    setState(() => isLoading = true);
+
     try {
       final myUid = FirebaseAuth.instance.currentUser?.uid;
 
@@ -158,6 +175,17 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
               .get();
         }),
       );
+
+      // 読んでいる間に、条件を変えて押しなおされたら、この結果は使わない
+      if (!mounted || load != _loadCount) return;
+
+      _privateUids
+        ..clear()
+        ..addAll(
+          usersSnapshot.docs
+              .where((d) => d.id != myUid && d.data()["isPublic"] == false)
+              .map((d) => d.id),
+        );
 
       myRecords.clear();
       allUsersTotals.clear();
@@ -204,7 +232,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
     } catch (e) {
       debugPrint("比較グラフの記録の取得に失敗しました: $e");
 
-      if (!mounted) return;
+      if (!mounted || load != _loadCount) return;
 
       setState(() {
         isLoading = false;
@@ -455,29 +483,31 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
     final cardColor = context.pal.card;
 
-    final textColor = isDark ? Colors.white : const Color(0xFF202124);
+    final textColor = isDark ? Colors.white : Colors.black87;
 
-    final secondaryColor = isDark ? Colors.white70 : const Color(0xFF666666);
+    final secondaryColor = isDark ? Colors.white70 : Colors.black54;
 
-    // 「比較する」を押すまでは、グラフの代わりに案内を出す（上の「学習時間の比較」と同じ）
+    // 「比較する」を押すまでは、案内だけを出す
     if (!widget.isCompared) {
-      return _card(
-        cardColor,
-        isDark,
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "学習時間の比較グラフ",
-              style: TextStyle(
-                color: textColor,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 16),
-            _buildNotCompared(secondaryColor, isDark),
-          ],
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: EmptyMessage(
+          icon: AppIcons.chartBar,
+          text: "「比較する」を押すと、ここに結果が出ます",
+        ),
+      );
+    }
+
+    final partner = widget.partner;
+    if (!isLoading &&
+        !hasError &&
+        !_showAverage &&
+        _privateUids.contains(partner?.uid)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36),
+        child: EmptyMessage(
+          icon: AppIcons.lock,
+          text: "${partner!.name}さんは、学習記録を非公開にしています",
         ),
       );
     }
@@ -491,10 +521,10 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "学習時間の比較グラフ",
+                "学習時間の比較",
                 style: TextStyle(
                   color: textColor,
-                  fontSize: 16,
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -516,7 +546,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                       _offset--;
                       _touchedIndex = -1;
                     }),
-                    icon: Icon(Icons.chevron_left, color: textColor),
+                    icon: AppIcon(AppIcons.caretLeft, color: textColor),
                   ),
                   Text(
                     _periodDateText(),
@@ -526,11 +556,16 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                     ),
                   ),
                   IconButton(
-                    onPressed: () => setState(() {
-                      _offset++;
-                      _touchedIndex = -1;
-                    }),
-                    icon: Icon(Icons.chevron_right, color: textColor),
+                    // 記録のない、先の期間へは進めない
+                    onPressed: _offset >= 0
+                        ? null
+                        : () => setState(() {
+                            _offset++;
+                            _touchedIndex = -1;
+                          }),
+                    color: textColor,
+                    disabledColor: textColor.withValues(alpha: 0.35),
+                    icon: const AppIcon(AppIcons.caretRight),
                   ),
                 ],
               ),
@@ -547,11 +582,20 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
               else if (hasError)
                 SizedBox(
                   height: 300,
-                  child: Center(
-                    child: Text(
-                      "記録を読み込めませんでした",
-                      style: TextStyle(color: secondaryColor, fontSize: 13),
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const EmptyMessage(
+                        icon: AppIcons.cloudSlash,
+                        text: "記録を読み込めませんでした",
+                        subText: "通信の状態を確かめてください",
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _loadRecords,
+                        child: const Text("もう一度読み込む"),
+                      ),
+                    ],
                   ),
                 )
               else
@@ -570,50 +614,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
             ],
           ),
         ),
-
-        Padding(
-          padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
-          child: Text(
-            "グラフの表示には時間がかかる場合があります",
-            textAlign: TextAlign.center,
-            style: TextStyle(color: secondaryColor, fontSize: 11),
-          ),
-        ),
       ],
-    );
-  }
-
-  // 「比較する」を押す前の案内（comparison_result_section.dart と同じ形）
-  Widget _buildNotCompared(Color secondaryColor, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isDark
-                  ? AppColors.primary.withValues(alpha: 0.18)
-                  : AppColors.primarySoft,
-            ),
-            child: const Icon(
-              Icons.bar_chart_rounded,
-              color: AppColors.primary,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              "「比較する」を押すと、グラフが出ます",
-              style: TextStyle(color: secondaryColor, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -631,47 +632,17 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
     final averageSeconds = buckets.map((b) => _otherSeconds(b.days)).toList();
 
-    final myTotal = mySeconds.fold<int>(0, (total, s) => total + s);
-    final averageTotal = averageSeconds.fold<int>(0, (total, s) => total + s);
+    // 期間の合計（平均は、日ごとではなく合計から出す。切り捨てのずれをなくすため）
+    final days = [for (final b in buckets) ...b.days];
+    final myTotal = _mySeconds(days, todaySeconds);
+    final otherTotal = _otherSeconds(days);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ------------------------------------------------------
-        // 期間の合計（あなた／全体平均）
-        // ------------------------------------------------------
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: _summaryItem(
-                "あなた",
-                _formatSeconds(myTotal),
-                // あなたの合計の数字と単位は緑（棒と凡例は青のまま）
-                AppColors.green,
-                secondaryColor,
-                numberSize: 25,
-              ),
-            ),
-            // 右半分をいっぱいに使って、右はしにそろえる（名前が長いときは「…」）
-            if (_showOther)
-              Expanded(
-                child: _summaryItem(
-                  // 読み込み中は人数を出さない（「0人」と出ないように）
-                  _showAverage
-                      ? (isLoading ? _otherLabel : "$_otherLabel（$userCount人）")
-                      : _otherLabel,
-                  _formatSeconds(averageTotal),
-                  textColor,
-                  secondaryColor,
-                  numberSize: 18,
-                  alignEnd: true,
-                ),
-              ),
-          ],
-        ),
+        _buildVersus(myTotal, otherTotal, textColor, secondaryColor, isDark),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
 
         // ------------------------------------------------------
         // 凡例
@@ -719,7 +690,6 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                         buckets,
                         mySeconds,
                         averageSeconds,
-                        isDark,
                       ),
                     ),
                   ),
@@ -745,10 +715,10 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
   Widget _buildPeriodSelector(Color textColor, bool isDark) {
     return Container(
-      height: 33,
+      height: 36,
       decoration: BoxDecoration(
-        color: isDark ? Colors.white10 : AppColors.background,
-        borderRadius: BorderRadius.circular(16),
+        color: context.pal.primarySoft,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
@@ -777,13 +747,13 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: Text(
             title,
             style: TextStyle(
-              color: selected ? Colors.white : textColor,
-              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+              color: selected ? Colors.white : context.pal.primaryText,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ),
@@ -793,72 +763,52 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
   // ==============================================================
   // 吹き出し（押している組の期間・あなた・全体平均・平均との差）
-  // 見た目は前のグラフの部品の吹き出しと同じ（うすい青。色は app_colors.dart の tooltip〜）
+  // 見た目は chart_tooltip_layout.dart の ChartTooltip
   // ==============================================================
   Widget _buildTouchTooltip(
     int groupIndex,
     List<_Bucket> buckets,
     List<int> mySeconds,
     List<int> averageSeconds,
-    bool isDark,
   ) {
     final label = buckets[groupIndex].label.replaceAll("\n", " ");
-
-    final textColor = isDark
-        ? AppColors.tooltipTextDark
-        : AppColors.tooltipText;
-    final subColor = isDark
-        ? AppColors.tooltipSubTextDark
-        : AppColors.tooltipSubText;
 
     final mine = mySeconds[groupIndex];
     final average = averageSeconds[groupIndex];
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.tooltipBackgroundDark
-            : AppColors.tooltipBackground,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isDark ? AppColors.tooltipBorderDark : AppColors.tooltipBorder,
-        ),
-      ),
-      child: Text.rich(
-        TextSpan(
-          text: "$label\n",
-          style: TextStyle(color: subColor, fontSize: 11, height: 1.5),
+    // 1人分（名前と時間）。長い名前は「…」で切る
+    Widget line(String name, int seconds) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
-            TextSpan(
-              text: "あなた  ${_formatTooltipTime(mine)}",
-              style: TextStyle(
-                color: textColor,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                height: 1.5,
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ChartTooltip.label,
               ),
             ),
-            if (_showOther) ...[
-              TextSpan(
-                text: "\n$_otherLabel  ${_formatTooltipTime(average)}",
-                style: TextStyle(color: subColor, fontSize: 12, height: 1.5),
-              ),
-              TextSpan(
-                text: "\n${_differenceText(mine, average)}",
-                style: TextStyle(
-                  // 平均より多いときは濃い青、少ないときはうすめの青
-                  color: mine >= average ? textColor : subColor,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
-                  height: 1.5,
-                ),
-              ),
-            ],
+            const SizedBox(width: 10),
+            ChartTooltip.time(_formatTooltipTime(seconds), size: 20),
           ],
         ),
-        textAlign: TextAlign.center,
-      ),
+      );
+    }
+
+    return ChartTooltip(
+      title: label,
+      children: [
+        line("あなた", mine),
+        if (_showOther) ...[
+          line(_otherLabel, average),
+          ChartTooltip.badge(_differenceText(mine, average)),
+        ],
+      ],
     );
   }
 
@@ -894,19 +844,22 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
         60.0,
       ].firstWhere((candidate) => maxValue <= candidate, orElse: () => 60.0);
     } else {
-      maxY = maxValue <= 5 ? 5.0 : (maxValue / 5).ceil() * 5.0;
+      maxY = maxValue <= 5
+          ? maxValue.ceilToDouble().clamp(3.0, 5.0)
+          : (maxValue / 5).ceil() * 5.0;
     }
 
-    final interval = maxY / 5;
+    // 5時間までは1時間ごと、それ以外は5等分
+    final interval = !useMinutes && maxY <= 5 ? 1.0 : maxY / 5;
     final unitLabel = useMinutes ? "分" : "時間";
 
     final currentIndex = _currentIndex(buckets);
 
     final gridColor = isDark ? Colors.white12 : AppColors.divider;
-    final secondaryColor = isDark ? Colors.white70 : const Color(0xFF666666);
+    final secondaryColor = isDark ? Colors.white70 : Colors.black54;
 
     // 年は棒が12組あるので細くする
-    final rodWidth = selectedPeriod == 2 ? 7.0 : (_showOther ? 11.0 : 18.0);
+    final rodWidth = selectedPeriod == 2 ? 7.0 : (_showOther ? 14.0 : 24.0);
 
     return BarChartData(
       maxY: maxY,
@@ -947,7 +900,11 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
             FlLine(color: gridColor, strokeWidth: 1),
       ),
 
-      borderData: FlBorderData(show: false),
+      // いちばん下（0）の線
+      borderData: FlBorderData(
+        show: true,
+        border: Border(bottom: BorderSide(color: gridColor)),
+      ),
 
       titlesData: FlTitlesData(
         leftTitles: AxisTitles(
@@ -968,7 +925,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                 child: Text(
                   text,
                   textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 10, color: secondaryColor),
+                  style: TextStyle(fontSize: 11, color: secondaryColor),
                 ),
               );
             },
@@ -1015,7 +972,9 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
       barGroups: List.generate(buckets.length, (index) {
         // 今の日・週・月の「あなた」の棒だけ濃い青
-        final isCurrent = index == currentIndex || index == _touchedIndex;
+        // （押している間は、押している組だけを濃くする）
+        final isCurrent =
+            index == (_touchedIndex >= 0 ? _touchedIndex : currentIndex);
 
         return BarChartGroupData(
           x: index,
@@ -1028,21 +987,18 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: isCurrent
-                    ? const [AppColors.primaryDeep, AppColors.primaryLight]
-                    : const [AppColors.primary, AppColors.primaryLight],
+                    ? [AppColors.primaryDeep, AppColors.primaryLight]
+                    : [AppColors.primary, AppColors.primaryLight],
               ),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(4),
-              ),
+              // 上も下も丸い棒
+              borderRadius: BorderRadius.circular(7),
             ),
             if (_showOther)
               BarChartRodData(
                 toY: averageSeconds[index] / secondsPerUnit,
                 width: rodWidth,
                 color: isDark ? Colors.white38 : _averageColor,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(4),
-                ),
+                borderRadius: BorderRadius.circular(7),
               ),
           ],
         );
@@ -1054,32 +1010,156 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   // 共通
   // ==============================================================
 
-  Widget _summaryItem(
-    String title,
-    String value,
-    Color valueColor,
-    Color secondaryColor, {
-    required double numberSize,
-    bool alignEnd = false,
-  }) {
+  // あなたと相手（全体平均・選んだ人）の横の棒と、その差
+  Widget _buildVersus(
+    int mine,
+    int other,
+    Color textColor,
+    Color secondaryColor,
+    bool isDark,
+  ) {
+    final max = mine > other ? mine : other;
+    final diff = mine - other;
+
     return Column(
-      crossAxisAlignment: alignEnd
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: secondaryColor, fontSize: 12),
+        _barRow(
+          "あなた",
+          mine,
+          max,
+          AppColors.primary,
+          context.pal.primaryText,
+          secondaryColor,
         ),
-        const SizedBox(height: 2),
-        _timeText(value, valueColor, numberSize),
+        if (_showOther) ...[
+          const SizedBox(height: 12),
+          _barRow(
+            _showAverage ? "$_otherLabel（$userCount人）" : _otherLabel,
+            other,
+            max,
+            isDark ? Colors.white38 : _averageColor,
+            textColor,
+            secondaryColor,
+          ),
+          const SizedBox(height: 16),
+          // 差（「平均より ○分 多い／少ない」）。数字は、多いときは緑、少ないときは赤
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: context.pal.field,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  AppIcon(
+                    diff > 0
+                        ? AppIcons.trendUp
+                        : diff < 0
+                        ? AppIcons.trendDown
+                        : AppIcons.arrowRight,
+                    color: diff < 0 ? AppColors.red : AppColors.green,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    diff == 0
+                        ? (_showAverage ? "平均と同じです" : "相手と同じです")
+                        : (_showAverage ? "平均より" : "相手より"),
+                    style: TextStyle(color: textColor, fontSize: 14),
+                  ),
+                  if (diff != 0) ...[
+                    const SizedBox(width: 8),
+                    _timeText(
+                      _formatSeconds(diff.abs()),
+                      diff > 0 ? AppColors.green : AppColors.red,
+                      24,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      diff > 0 ? "多い" : "少ない",
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  // 「23分」「1時間5分」を、数字は Roboto で大きく、単位は小さく出す
+  // 横の棒1本（左に名前、右に時間、下に長さの棒）
+  Widget _barRow(
+    String title,
+    int seconds,
+    int max,
+    Color barColor,
+    Color valueColor,
+    Color secondaryColor,
+  ) {
+    // 少しでも勉強していれば、短くても見えるようにする
+    final ratio = max <= 0 || seconds <= 0
+        ? 0.0
+        : (seconds / max).clamp(0.03, 1.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: secondaryColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            _timeText(_formatSeconds(seconds), valueColor, 28),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          height: 16,
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: context.pal.primarySoft,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: FractionallySizedBox(
+            widthFactor: ratio,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: barColor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 「23分」「1時間5分」を、数字は Outfit で大きく、単位は小さく出す
   Widget _timeText(String value, Color color, double numberSize) {
     // 「120.5時間」のような小数も、ひとかたまりの数字として出す
     final spans = RegExp(r'(\d+(?:\.\d+)?)(時間|分|秒)').allMatches(value).expand((
@@ -1088,10 +1168,10 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
       return [
         TextSpan(
           text: m.group(1),
-          style: GoogleFonts.roboto(
+          style: GoogleFonts.outfit(
             color: color,
             fontSize: numberSize,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w600,
           ),
         ),
         TextSpan(
@@ -1105,18 +1185,15 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
       ];
     }).toList();
 
-    return RichText(text: TextSpan(children: spans));
+    return Text.rich(TextSpan(children: spans));
   }
 
   Widget _card(Color color, bool isDark, Widget child) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? Colors.white12 : AppColors.border),
-      ),
+      // 枠のあるカードにせず、白い面に直接のせる
+      color: color,
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
       child: child,
     );
   }

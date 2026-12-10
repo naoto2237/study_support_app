@@ -25,7 +25,7 @@ Future<void> showErrorDialog(BuildContext context, String message) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext),
-          child: const Text("閉じる", style: TextStyle(color: AppColors.primary)),
+          child: Text("閉じる", style: TextStyle(color: AppColors.primary)),
         ),
       ],
     ),

@@ -2,7 +2,7 @@
 // 【部品】報告・ブロックのメニュー
 //
 // 主な関数: showReportBlockMenu
-// 使う画面: 相手のプロフィール・1対1のチャット・Q&A（質問・回答・返信）・ルームのチャット
+// 使う画面: 相手のプロフィール・1対1のチャット・Q&A（質問・回答・返信）・ルームのチャット・AIの答え（報告だけ）
 // ・下から出るメニューに「報告する」「ブロックする（ブロックをやめる）」を出す
 // ・報告：理由をえらぶ → reports に1件書く（運営が Firebase のコンソールで見る）
 // ・ブロック：たしかめてから BlockList.block（友達をやめ、メッセージ・申請もできなくなる）
@@ -11,7 +11,9 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -24,7 +26,8 @@ enum ReportTarget {
   answer('Q&A の回答'),
   reply('Q&A の返信'),
   chatMessage('メッセージ'),
-  roomMessage('ルームのチャット');
+  roomMessage('ルームのチャット'),
+  aiAnswer('AIの答え');
 
   const ReportTarget(this.label);
   final String label;
@@ -39,7 +42,23 @@ const _reasons = [
   'その他',
 ];
 
-const _red = AppColors.red;
+// AIの答えを報告するときの理由（なりすましなどは当てはまらないので、別にする）
+const _aiReasons = [
+  '不適切な内容（性的・暴力的など）',
+  '危険な内容',
+  '差別的・人を傷つける内容',
+  'まちがった内容',
+  'その他',
+];
+
+Color get _red => AppColors.red;
+
+// AIの答えを報告する（相手がいないので、ブロックは出さない）
+Future<void> reportAiAnswer(BuildContext context, String text) async {
+  if (FirebaseAuth.instance.currentUser == null) return;
+  FocusManager.instance.primaryFocus?.unfocus();
+  await _report(context, 'ai', 'AI', ReportTarget.aiAnswer, '', text);
+}
 
 // userId: 相手 / target・path・text: 報告する投稿（プロフィールなら user だけでよい）
 Future<void> showReportBlockMenu(
@@ -60,17 +79,17 @@ Future<void> showReportBlockMenu(
     context: context,
     backgroundColor: context.pal.card,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) {
       final p = sheetContext.pal;
 
       Widget item(String value, IconData icon, String title, String sub) {
         return ListTile(
-          leading: Icon(icon, color: _red),
+          leading: AppIcon(icon, color: _red),
           title: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: _red,
               fontSize: 15,
               fontWeight: FontWeight.w600,
@@ -98,7 +117,7 @@ Future<void> showReportBlockMenu(
               ),
               item(
                 'report',
-                Icons.flag_outlined,
+                AppIcons.flag,
                 target == ReportTarget.user
                     ? 'このユーザーを報告'
                     : 'この${target.label}を報告',
@@ -106,7 +125,7 @@ Future<void> showReportBlockMenu(
               ),
               if (isBlocked)
                 ListTile(
-                  leading: Icon(Icons.block_rounded, color: p.secondary),
+                  leading: AppIcon(AppIcons.prohibit, color: p.secondary),
                   title: Text(
                     '$userName さんのブロックをやめる',
                     style: TextStyle(color: p.text, fontSize: 15),
@@ -116,7 +135,7 @@ Future<void> showReportBlockMenu(
               else
                 item(
                   'block',
-                  Icons.block_rounded,
+                  AppIcons.prohibit,
                   '$userName さんをブロック',
                   'おたがいにメッセージ・友達申請ができなくなり、投稿も見えなくなります',
                 ),
@@ -150,7 +169,14 @@ Future<void> confirmBlock(
     builder: (dialogContext) => AlertDialog(
       backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
-      title: Text('$userName さんをブロックしますか？'),
+      title: Text(
+        '$userName さんをブロックしますか？',
+        style: TextStyle(
+          color: p.text,
+          fontSize: 17,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
       content: Text(
         '・おたがいにメッセージと友達申請ができなくなります\n'
         '・友達になっているときは、友達をやめます\n'
@@ -166,7 +192,7 @@ Future<void> confirmBlock(
         ),
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('ブロックする', style: TextStyle(color: _red)),
+          child: Text('ブロックする', style: TextStyle(color: _red)),
         ),
       ],
     ),
@@ -198,7 +224,14 @@ Future<void> _report(
       builder: (dialogContext, setState) => AlertDialog(
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
-        title: const Text('報告の理由'),
+        title: Text(
+          '報告の理由',
+          style: TextStyle(
+            color: p.text,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         contentPadding: const EdgeInsets.fromLTRB(12, 16, 20, 0),
         content: SingleChildScrollView(
           child: RadioGroup<String>(
@@ -207,7 +240,8 @@ Future<void> _report(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final r in _reasons)
+                for (final r
+                    in target == ReportTarget.aiAnswer ? _aiReasons : _reasons)
                   RadioListTile<String>(
                     value: r,
                     dense: true,
@@ -219,17 +253,14 @@ Future<void> _report(
                     ),
                   ),
                 Padding(
-                  padding: const EdgeInsets.only(left: 8, top: 4),
+                  padding: const EdgeInsets.only(top: 8),
                   child: TextField(
                     controller: detail,
                     maxLength: 300,
                     minLines: 1,
                     maxLines: 4,
                     style: TextStyle(color: p.text, fontSize: 14),
-                    decoration: const InputDecoration(
-                      hintText: 'くわしく（なくてもよい）',
-                      isDense: true,
-                    ),
+                    decoration: appFieldDecoration(context, 'くわしく（なくてもよい）'),
                   ),
                 ),
               ],
@@ -275,8 +306,10 @@ Future<void> _report(
       'reason': fullReason,
       'createdAt': FieldValue.serverTimestamp(),
     }),
-    '報告を受け付けました。内容を確認し、必要なときは投稿の削除などを行います。\n\n'
-    'この人の投稿を見たくないときは、ブロックもできます。',
+    target == ReportTarget.aiAnswer
+        ? '報告を受け付けました。内容を確認して、AIの改善に使います。'
+        : '報告を受け付けました。内容を確認し、必要なときは投稿の削除などを行います。\n\n'
+              'この人の投稿を見たくないときは、ブロックもできます。',
   );
 }
 

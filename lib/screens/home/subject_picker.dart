@@ -7,6 +7,7 @@
 // ・タイマーが動いている間は押せない（鍵のマークを出す）
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/services/current_subject.dart';
@@ -16,7 +17,10 @@ import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/option_picker.dart';
 
 class SubjectPicker extends StatelessWidget {
-  const SubjectPicker({super.key});
+  // ホームの青い空・写真の上に置くか（まだえらんでいないとき、すけた紺色にする）
+  final bool onSky;
+
+  const SubjectPicker({super.key, this.onSky = false});
 
   @override
   Widget build(BuildContext context) {
@@ -29,13 +33,21 @@ class SubjectPicker extends StatelessWidget {
           valueListenable: CurrentSubject.value,
           builder: (context, subject, _) {
             final hasSubject = subject != null;
+            final sky = onSky && !hasSubject;
+            final color = sky
+                ? Colors.white
+                : (hasSubject ? AppColors.primaryDeep : p.secondary);
 
             return Material(
-              color: hasSubject ? AppColors.primarySoft : p.card,
+              color: sky
+                  ? AppColors.tint(const Color(0x66103A66))
+                  : (hasSubject ? AppColors.primarySoft : p.card),
               shape: StadiumBorder(
-                side: BorderSide(
-                  color: hasSubject ? AppColors.primary : p.border,
-                ),
+                side: sky
+                    ? BorderSide.none
+                    : BorderSide(
+                        color: hasSubject ? AppColors.primary : p.border,
+                      ),
               ),
               child: InkWell(
                 customBorder: const StadiumBorder(),
@@ -62,12 +74,13 @@ class SubjectPicker extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      AppIcon(
                         hasSubject
                             ? ProfileOptions.subjectIcon(subject)
-                            : Icons.menu_book_outlined,
+                            : AppIcons.bookOpen,
                         size: 17,
-                        color: AppColors.primary,
+                        shadows: const [],
+                        color: sky ? Colors.white : AppColors.primary,
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -76,16 +89,15 @@ class SubjectPicker extends StatelessWidget {
                           fontSize: 13.5,
                           fontWeight: FontWeight.bold,
                           // うすい青の上は、ダークモードでも濃い青の文字
-                          color: hasSubject ? AppColors.primary : p.secondary,
+                          color: color,
                         ),
                       ),
                       const SizedBox(width: 2),
-                      Icon(
-                        running
-                            ? Icons.lock_outline_rounded
-                            : Icons.expand_more_rounded,
+                      AppIcon(
+                        running ? AppIcons.lock : AppIcons.caretDown,
                         size: running ? 15 : 19,
-                        color: hasSubject ? AppColors.primary : p.secondary,
+                        shadows: const [],
+                        color: color,
                       ),
                     ],
                   ),

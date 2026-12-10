@@ -6,14 +6,23 @@
 // ・出す通知:
 //     友達申請（friend_requests）… 下に「拒否」「承認」ボタン
 //     友達になりました（notifications の type: friend_accepted）
+//     質問に回答がついた・返信がついた（type: qna_answer / qna_reply）
 //     （応援の通知は送らない。前に届いた type: cheer の通知も出さない）
 // ・新しい通知（この画面を開いたときに、まだ読んでいなかったもの）は
 //   右に青い点を出す（カードはいつも白）。開いたら既読にする（ベルの赤い数が消える）
 // ・相手の名前・アイコンは、相手の今のプロフィールから出す
-// ・行を押すと、相手のページを開く
+// ・行を押すと、相手のページ（Q&A の通知は、その質問）を開く
+// ・ブロックした人の通知は出さない（友達申請をのぞく）
 // ======================================================================
 
+import 'dart:async';
+
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/error_dialog.dart';
+import 'package:study_support_app/screens/link/qna_screen.dart';
+import 'package:study_support_app/services/block_list.dart';
+import 'package:study_support_app/services/qna_notifier.dart';
 import 'package:study_support_app/screens/link/user_profile_screen.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
@@ -57,49 +66,52 @@ class _NotificationScreenState extends State<NotificationScreen> {
     _notifications = me
         .collection('notifications')
         .orderBy('createdAt', descending: true)
+        // 古いものまで全部は読まない
+        .limit(50)
         .snapshots();
 
-    _markAllRead(me);
+    _markRead(me.collection('friend_requests'), 'friend_request');
+    _markRead(me.collection('notifications'), 'notification');
   }
 
+  final List<StreamSubscription<Object?>> _unreadSubs = [];
+
   // まだ読んでいない通知を覚えてから、まとめて既読にする
-  Future<void> _markAllRead(DocumentReference<Map<String, dynamic>> me) async {
-    try {
-      final unreadRequests = await me
-          .collection('friend_requests')
-          .where('isRead', isEqualTo: false)
-          .get();
+  // （画面を開いている間に届いたものも、その場で既読にする）
+  void _markRead(CollectionReference<Map<String, dynamic>> list, String kind) {
+    _unreadSubs.add(
+      list.where('isRead', isEqualTo: false).snapshots().listen((snap) async {
+        if (snap.docs.isEmpty) return;
 
-      final unreadNotifications = await me
-          .collection('notifications')
-          .where('isRead', isEqualTo: false)
-          .get();
+        final keys = snap.docs.map((doc) => '$kind/${doc.id}').toSet();
 
-      if (mounted) {
-        setState(() {
-          for (final doc in unreadRequests.docs) {
-            _newKeys.add('friend_request/${doc.id}');
-          }
-          for (final doc in unreadNotifications.docs) {
-            _newKeys.add('notification/${doc.id}');
-          }
-        });
-      }
+        // もう既読にしはじめたものは、くり返さない
+        final isNew = !_newKeys.containsAll(keys);
+        if (!isNew) return;
 
-      final docs = [...unreadRequests.docs, ...unreadNotifications.docs];
+        if (mounted) setState(() => _newKeys.addAll(keys));
 
-      if (docs.isEmpty) return;
+        final batch = FirebaseFirestore.instance.batch();
 
-      final batch = FirebaseFirestore.instance.batch();
+        for (final doc in snap.docs.take(400)) {
+          batch.update(doc.reference, {'isRead': true});
+        }
 
-      for (final doc in docs) {
-        batch.update(doc.reference, {'isRead': true});
-      }
+        try {
+          await batch.commit();
+        } catch (e) {
+          debugPrint('通知を既読にできませんでした: $e');
+        }
+      }, onError: (Object e) => debugPrint('通知を既読にできませんでした: $e')),
+    );
+  }
 
-      await batch.commit();
-    } catch (e) {
-      debugPrint('通知を既読にできませんでした: $e');
+  @override
+  void dispose() {
+    for (final sub in _unreadSubs) {
+      sub.cancel();
     }
+    super.dispose();
   }
 
   @override
@@ -107,7 +119,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
 
       appBar: AppBar(
         // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
@@ -117,7 +129,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
         elevation: 0,
 
         leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: p.text),
+          icon: AppIcon(AppIcons.arrowLeft, color: p.text),
           onPressed: () {
             Navigator.pop(context);
           },
@@ -134,7 +146,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
       ),
 
       body: _uid == null
-          ? const EmptyMessage(icon: Icons.login_rounded, text: 'ログインしてください')
+          ? const EmptyMessage(icon: AppIcons.signIn, text: 'ログインしてください')
           : _buildList(),
     );
   }
@@ -148,14 +160,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
           builder: (context, notificationSnapshot) {
             if (requestSnapshot.hasError || notificationSnapshot.hasError) {
               return const EmptyMessage(
-                icon: Icons.error_outline_rounded,
+                icon: AppIcons.cloudSlash,
                 text: '通知を読み込めませんでした',
               );
             }
 
             // 読み込み中
             if (!requestSnapshot.hasData || !notificationSnapshot.hasData) {
-              return const Center(
+              return Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
@@ -181,16 +193,22 @@ class _NotificationScreenState extends State<NotificationScreen> {
               );
             }
 
-            // そのほかの通知（友達になった）
+            // そのほかの通知（友達になった・Q&A）
             for (final doc in notificationSnapshot.data!.docs) {
               final data = doc.data();
 
               final kind = switch (data['type']) {
                 'friend_accepted' => _Kind.friendAccepted,
+                QnaNotifier.answer => _Kind.answer,
+                QnaNotifier.reply => _Kind.reply,
                 _ => null,
               };
 
               if (kind == null) continue;
+
+              if (BlockList.isBlocked((data['userId'] ?? '').toString())) {
+                continue;
+              }
 
               items.add(
                 _NotificationItem(
@@ -201,6 +219,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   savedIcon: (data['userIcon'] ?? '').toString(),
                   createdAt: data['createdAt'],
                   isNew: _newKeys.contains('notification/${doc.id}'),
+                  questionId: (data['questionId'] ?? '').toString(),
+                  questionTitle: (data['questionTitle'] ?? '').toString(),
                 ),
               );
             }
@@ -208,43 +228,22 @@ class _NotificationScreenState extends State<NotificationScreen> {
             // 通知なし
             if (items.isEmpty) {
               return const EmptyMessage(
-                icon: Icons.notifications_none_rounded,
+                icon: AppIcons.bell,
                 text: '通知はありません',
-                subText: '友達申請が届くと、ここに表示されます',
+                subText: '友達申請や、質問への回答が届くと、\nここに表示されます',
               );
             }
 
             // 新しい順（書きこんだ直後で時刻がまだないものは、いちばん上）
             items.sort((a, b) => b.time.compareTo(a.time));
 
-            final p = context.pal;
-
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: p.card,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  // 枠線は中身より上に描く
-                  // （中の白い面が枠線に重なって、角の枠線が消えて見えないように）
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: p.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (int i = 0; i < items.length; i++)
-                        _NotificationRow(
-                          item: items[i],
-                          showDivider: i < items.length - 1,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+            return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(0, 4, 0, 32),
+              itemCount: items.length,
+              itemBuilder: (context, i) => _NotificationRow(
+                key: ValueKey('${items[i].kind.name}/${items[i].id}'),
+                item: items[i],
+              ),
             );
           },
         );
@@ -257,7 +256,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
 // 通知1件分のデータ
 // ======================================================
 
-enum _Kind { friendRequest, friendAccepted }
+enum _Kind { friendRequest, friendAccepted, answer, reply }
 
 class _NotificationItem {
   final _Kind kind;
@@ -268,6 +267,10 @@ class _NotificationItem {
   final dynamic createdAt;
   final bool isNew;
 
+  // Q&A の通知のときだけ（どの質問か）
+  final String questionId;
+  final String questionTitle;
+
   const _NotificationItem({
     required this.kind,
     required this.id,
@@ -276,6 +279,8 @@ class _NotificationItem {
     required this.savedIcon,
     required this.createdAt,
     required this.isNew,
+    this.questionId = '',
+    this.questionTitle = '',
   });
 
   DateTime get time {
@@ -290,11 +295,40 @@ class _NotificationItem {
 // 友達申請のときは、文の下に「拒否」「承認」ボタン
 // ======================================================
 
-class _NotificationRow extends StatelessWidget {
+class _NotificationRow extends StatefulWidget {
   final _NotificationItem item;
-  final bool showDivider;
 
-  const _NotificationRow({required this.item, required this.showDivider});
+  const _NotificationRow({super.key, required this.item});
+
+  @override
+  State<_NotificationRow> createState() => _NotificationRowState();
+}
+
+class _NotificationRowState extends State<_NotificationRow> {
+  _NotificationItem get item => widget.item;
+
+  // 相手の今の名前・アイコン（描き直すたびに読み直さないよう、1回だけ作る）
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>>? _user =
+      item.userId.isEmpty
+      ? null
+      : FirebaseFirestore.instance
+            .collection('users')
+            .doc(item.userId)
+            .snapshots();
+
+  // Q&A の通知に出す、質問の今の題名（通知には題名を入れず、質問から読む）
+  // 古い通知で質問を読めないときは、通知に保存した題名
+  late final Future<String> _title = item.questionId.isEmpty
+      ? Future.value('')
+      : FirebaseFirestore.instance
+            .collection('questions')
+            .doc(item.questionId)
+            .get()
+            .then(
+              (doc) =>
+                  doc.exists ? Question.fromFirestore(doc).displayTitle : '',
+              onError: (Object _) => item.questionTitle,
+            );
 
   // 「たった今」「5分前」「3時間前」「2日前」「11月3日」
   static String _timeAgo(DateTime time) {
@@ -315,15 +349,58 @@ class _NotificationRow extends StatelessWidget {
         return 'さんから友達申請が届きました';
       case _Kind.friendAccepted:
         return 'さんと友達になりました';
+      case _Kind.answer:
+        return 'さんが質問に回答しました';
+      case _Kind.reply:
+        return 'さんが返信しました';
     }
   }
 
   IconData get _kindIcon {
     switch (item.kind) {
       case _Kind.friendRequest:
-        return Icons.person_add_alt_1_rounded;
+        return AppIcons.userPlus;
       case _Kind.friendAccepted:
-        return Icons.people_rounded;
+        return AppIcons.users;
+      case _Kind.answer:
+        return AppIcons.question;
+      case _Kind.reply:
+        return AppIcons.arrowBendUpLeft;
+    }
+  }
+
+  // 押したとき：Q&A の通知は質問を、ほかは相手のページを開く
+  Future<void> _open(BuildContext context) async {
+    if (item.questionId.isEmpty) {
+      openUserProfile(context, item.userId);
+      return;
+    }
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('questions')
+          .doc(item.questionId)
+          .get();
+
+      if (!context.mounted) return;
+
+      if (!doc.exists) {
+        await showErrorDialog(context, 'この質問は、もう削除されています。');
+        return;
+      }
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              QnaDetailScreen(question: Question.fromFirestore(doc)),
+        ),
+      );
+    } catch (e) {
+      debugPrint('質問を開けませんでした: $e');
+      if (context.mounted) {
+        await showErrorDialog(context, '質問を開けませんでした。もう一度ためしてください。');
+      }
     }
   }
 
@@ -332,13 +409,8 @@ class _NotificationRow extends StatelessWidget {
     final p = context.pal;
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      // 相手の今の名前・アイコン（読めないときは、通知に保存した名前）
-      stream: item.userId.isEmpty
-          ? null
-          : FirebaseFirestore.instance
-                .collection('users')
-                .doc(item.userId)
-                .snapshots(),
+      // 読めないときは、通知に保存した名前
+      stream: _user,
       builder: (context, snapshot) {
         final data = snapshot.data?.data();
 
@@ -349,23 +421,9 @@ class _NotificationRow extends StatelessWidget {
         return Material(
           color: p.card,
           child: InkWell(
-            onTap: item.userId.isEmpty
-                ? null
-                : () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => UserProfileScreen(userId: item.userId),
-                      ),
-                    );
-                  },
+            onTap: item.userId.isEmpty ? null : () => _open(context),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-              decoration: showDivider
-                  ? BoxDecoration(
-                      border: Border(bottom: BorderSide(color: p.divider)),
-                    )
-                  : null,
+              padding: const EdgeInsets.fromLTRB(17, 13, 17, 13),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -393,11 +451,7 @@ class _NotificationRow extends StatelessWidget {
                                 ? NetworkImage(icon)
                                 : null,
                             child: icon.isEmpty
-                                ? const Icon(
-                                    Icons.person,
-                                    size: 25,
-                                    color: AppColors.primary,
-                                  )
+                                ? NoPhotoMark(diameter: 44)
                                 : null,
                           ),
                         ),
@@ -408,13 +462,11 @@ class _NotificationRow extends StatelessWidget {
                             width: 22,
                             height: 22,
                             decoration: BoxDecoration(
-                              color: item.kind == _Kind.friendAccepted
-                                  ? AppColors.green
-                                  : AppColors.primary,
+                              color: AppColors.primary,
                               shape: BoxShape.circle,
                               border: Border.all(color: p.card, width: 2),
                             ),
-                            child: Icon(
+                            child: AppIcon(
                               _kindIcon,
                               size: 11,
                               color: Colors.white,
@@ -445,10 +497,30 @@ class _NotificationRow extends StatelessWidget {
                             ],
                           ),
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 15,
                             height: 1.4,
                             color: p.text,
                           ),
+                        ),
+
+                        FutureBuilder<String>(
+                          future: _title,
+                          builder: (context, title) {
+                            final text = title.data ?? '';
+                            if (text.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: p.secondary,
+                                ),
+                              ),
+                            );
+                          },
                         ),
 
                         const SizedBox(height: 3),
@@ -477,7 +549,7 @@ class _NotificationRow extends StatelessWidget {
                       child: Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: AppColors.primary,
                           shape: BoxShape.circle,
                         ),

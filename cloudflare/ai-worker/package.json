@@ -1,0 +1,17 @@
+{
+  "name": "study-link-ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "login": "wrangler login --scopes account:read user:read workers:write workers_scripts:write workers_tail:read ai:write"
+  },
+  "dependencies": {
+    "jose": "^6.3.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.1"
+  }
+}

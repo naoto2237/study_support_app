@@ -8,6 +8,7 @@
 // ・タグの一覧は profile_options.dart の roomTags。保存は rooms/{id}.tags（文字の配列）
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -38,15 +39,14 @@ class RoomTagsField extends StatelessWidget {
     final p = context.pal;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(20),
       onTap: () => _pick(context),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        padding: const EdgeInsets.fromLTRB(18, 13, 14, 13),
         decoration: BoxDecoration(
           color: p.field,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: p.border),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           children: [
@@ -62,7 +62,7 @@ class RoomTagsField extends StatelessWidget {
                   : RoomTagChips(tags: tags),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.add_rounded, color: p.secondary, size: 22),
+            AppIcon(AppIcons.plus, color: p.secondary, size: 22),
           ],
         ),
       ),

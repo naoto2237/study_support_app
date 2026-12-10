@@ -108,24 +108,29 @@ class _RecordScreenState extends State<RecordScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final unselectedLabelColor = isDark ? Colors.white54 : Colors.black45;
+    final unselectedLabelColor = isDark
+        ? Colors.white70
+        : AppColors.primaryDeep;
 
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: context.pal.page,
+        backgroundColor: context.pal.card,
 
         // ========================================================
         // AppBar
         // ========================================================
         appBar: AppBar(
           centerTitle: false,
-          backgroundColor: AppColors.primary,
+          backgroundColor: context.pal.card,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
 
-          title: const Text(
+          title: Text(
             "学習記録",
             style: TextStyle(
-              color: Colors.white,
+              color: context.pal.text,
               fontSize: 19,
               fontWeight: FontWeight.bold,
             ),
@@ -135,35 +140,48 @@ class _RecordScreenState extends State<RecordScreen> {
             Padding(
               padding: const EdgeInsets.only(left: 9),
               // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
-              child: const ChatButton(badgeBorderColor: AppColors.primary),
+              child: ChatButton(
+                color: context.pal.text,
+                badgeBorderColor: context.pal.card,
+              ),
             ),
 
             Padding(
               padding: const EdgeInsets.only(right: 7),
               child: NotificationBellButton(
-                badgeBorderColor: AppColors.primary,
+                color: context.pal.text,
+                badgeBorderColor: context.pal.card,
               ),
             ),
           ],
 
-          iconTheme: const IconThemeData(color: Colors.white),
+          iconTheme: IconThemeData(color: context.pal.text),
 
           // ======================================================
           // タブ
           // ======================================================
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(48),
+            preferredSize: const Size.fromHeight(56),
             child: Container(
-              color: context.pal.card,
+              height: 44,
+              margin: const EdgeInsets.fromLTRB(17, 2, 17, 10),
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: context.pal.primarySoft,
+                borderRadius: BorderRadius.circular(22),
+              ),
               child: TabBar(
-                // 選んだタブの下線は、タブの幅いっぱいの長い線にする
+                // 選んだタブは、青い角丸の面にする（白い文字が読みやすい、少し濃い色）
                 indicatorSize: TabBarIndicatorSize.tab,
 
-                indicator: const UnderlineTabIndicator(
-                  borderSide: BorderSide(color: AppColors.primary, width: 3),
+                indicator: BoxDecoration(
+                  color: AppColors.primaryStrong,
+                  borderRadius: BorderRadius.circular(18),
                 ),
+                dividerColor: Colors.transparent,
+                splashBorderRadius: BorderRadius.circular(18),
 
-                labelColor: AppColors.primary,
+                labelColor: Colors.white,
 
                 unselectedLabelColor: unselectedLabelColor,
 
@@ -173,7 +191,7 @@ class _RecordScreenState extends State<RecordScreen> {
                       "自分の記録",
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        fontSize: 16,
+                        fontSize: 14.5,
                       ),
                     ),
                   ),
@@ -183,7 +201,7 @@ class _RecordScreenState extends State<RecordScreen> {
                       "他の人と比較",
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        fontSize: 16,
+                        fontSize: 14.5,
                       ),
                     ),
                   ),

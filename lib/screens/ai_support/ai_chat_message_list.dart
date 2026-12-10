@@ -5,7 +5,7 @@
 // 表示される場所: AIサポート画面（ai_screen.dart）と
 //               履歴チャット画面（ai_history_chat_screen.dart）
 // ・質問は右寄せの青い吹き出し
-// ・AIの回答は背景の上に文字だけで表示（文字は選べる。下にコピーボタン）
+// ・AIの回答は背景の上に文字だけで表示（文字は選べる。下にコピーと報告のボタン）
 // ・回答を待っているあいだは、点が跳ねる
 // ======================================================================
 
@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:jumping_dot/jumping_dot.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_message.dart';
+import 'package:study_support_app/screens/safety/report_block_menu.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 
 class AiChatMessageList extends StatelessWidget {
@@ -25,7 +26,7 @@ class AiChatMessageList extends StatelessWidget {
     required this.isLoading,
   });
 
-  static const Color _blue = AppColors.primary;
+  static Color get _blue => AppColors.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +36,7 @@ class AiChatMessageList extends StatelessWidget {
         for (final message in messages)
           message.isUser
               ? _UserBubble(text: message.text)
-              : _AiAnswer(text: message.text),
+              : _AiAnswer(text: message.text, isError: message.isError),
 
         if (isLoading) const _TypingIndicator(),
       ],
@@ -62,7 +63,7 @@ class _UserBubble extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.only(top: 4, bottom: 16),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AiChatMessageList._blue,
             borderRadius: BorderRadius.only(
               // 右上の角だけ小さく丸めて、吹き出しの「とがり」を上に付ける
@@ -102,11 +103,31 @@ class _UserBubble extends StatelessWidget {
 // ======================================================================
 class _AiAnswer extends StatelessWidget {
   final String text;
+  final bool isError;
 
-  const _AiAnswer({required this.text});
+  const _AiAnswer({required this.text, required this.isError});
 
   Future<void> _copy() async {
     await Clipboard.setData(ClipboardData(text: text));
+  }
+
+  Widget _button(
+    bool isDark,
+    IconData icon,
+    String label,
+    VoidCallback onPressed,
+  ) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: isDark ? Colors.white60 : Colors.black45,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        minimumSize: const Size(0, 34),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: Icon(icon, size: 16),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+    );
   }
 
   @override
@@ -128,19 +149,21 @@ class _AiAnswer extends StatelessWidget {
             ),
           ),
 
-          // コピー
+          // コピー・報告（失敗の知らせは、AIの答えではないので報告は出さない）
           Transform.translate(
             offset: const Offset(-6, 0),
-            child: TextButton.icon(
-              onPressed: _copy,
-              style: TextButton.styleFrom(
-                foregroundColor: isDark ? Colors.white60 : Colors.black45,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                minimumSize: const Size(0, 34),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: const Icon(Icons.content_copy_outlined, size: 16),
-              label: const Text("コピー", style: TextStyle(fontSize: 12)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _button(isDark, Icons.content_copy_outlined, "コピー", _copy),
+                if (!isError)
+                  _button(
+                    isDark,
+                    Icons.flag_outlined,
+                    "報告",
+                    () => reportAiAnswer(context, text),
+                  ),
+              ],
             ),
           ),
         ],

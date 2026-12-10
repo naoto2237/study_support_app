@@ -7,7 +7,10 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/theme/app_icons.dart';
+import 'package:study_support_app/screens/link/link_widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 import 'package:study_support_app/screens/link/room/search_tab/public_room_card.dart';
@@ -29,6 +32,12 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
   String _searchText = "";
 
+  // 検索の文字を打つたびに読み直さないよう、最初に1回だけ作る
+  final Stream<QuerySnapshot> _rooms = FirebaseFirestore.instance
+      .collection("rooms")
+      .where("isPublic", isEqualTo: true)
+      .snapshots();
+
   // 絞り込み：ルームのタグ（えらんだタグのどれかがついているルームを出す。空なら全部）
   List<String> _tags = [];
 
@@ -42,13 +51,7 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final bgColor = context.pal.page;
-
-    final cardColor = context.pal.card;
-
-    final textColor = isDark ? Colors.white70 : Colors.black87;
+    final textColor = context.pal.text;
 
     return GestureDetector(
       onTap: () {
@@ -56,10 +59,9 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
       },
 
       child: Container(
-        color: bgColor,
-
+        color: Colors.transparent,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(17, 14, 17, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
 
           children: [
             // =================================================
@@ -68,90 +70,31 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: LinkSearchField(
                     controller: _searchController,
-
-                    style: TextStyle(color: textColor, fontSize: 15),
-
-                    cursorColor: AppColors.primary,
-
-                    textInputAction: TextInputAction.search,
-
+                    hint: "ルーム名・資格名で検索",
                     onChanged: (value) {
                       setState(() {
                         _searchText = value.trim().toLowerCase();
                       });
                     },
-
-                    decoration: InputDecoration(
-                      hintText: "ルーム名・資格名で検索",
-                      hintStyle: TextStyle(
-                        color: isDark ? Colors.white38 : Colors.black38,
-                        fontSize: 15,
-                      ),
-                      filled: true,
-                      fillColor: cardColor,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 14,
-                      ),
-                      prefixIcon: Padding(
-                        padding: const EdgeInsets.only(left: 12, right: 4),
-                        child: Icon(
-                          Icons.search_rounded,
-                          color: isDark ? Colors.white38 : Colors.black38,
-                        ),
-                      ),
-                      prefixIconConstraints: const BoxConstraints(minWidth: 44),
-                      suffixIcon: _searchText.isNotEmpty
-                          ? IconButton(
-                              tooltip: "消す",
-                              icon: Icon(
-                                Icons.cancel_rounded,
-                                size: 20,
-                                color: isDark ? Colors.white38 : Colors.black38,
-                              ),
-                              onPressed: () {
-                                _searchController.clear();
-
-                                setState(() {
-                                  _searchText = "";
-                                });
-                              },
-                            )
-                          : null,
-                      // ふだんは枠線なし（白い面だけで浮かせる）。入力中は青い枠
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
+                    onClear: () {
+                      _searchController.clear();
+                      setState(() => _searchText = "");
+                    },
                   ),
                 ),
-
                 const SizedBox(width: 10),
 
                 // 絞り込み（ルームのタグ。いくつかえらべる）。えらんでいるときは青くぬる
                 Material(
-                  color: _tags.isNotEmpty ? AppColors.primary : cardColor,
+                  color: _tags.isNotEmpty
+                      ? AppColors.primaryStrong
+                      : context.pal.card,
                   shape: CircleBorder(
-                    side: BorderSide(
-                      color: _tags.isNotEmpty
-                          ? AppColors.primary
-                          : (isDark ? Colors.grey.shade800 : AppColors.border),
-                    ),
+                    side: _tags.isNotEmpty
+                        ? BorderSide.none
+                        : BorderSide(color: context.pal.border),
                   ),
                   child: InkWell(
                     customBorder: const CircleBorder(),
@@ -168,12 +111,12 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                       setState(() => _tags = picked);
                     },
                     child: SizedBox(
-                      width: 50,
-                      height: 50,
+                      width: 48,
+                      height: 48,
                       child: Tooltip(
                         message: "タグで絞り込む",
-                        child: Icon(
-                          Icons.tune_rounded,
+                        child: AppIcon(
+                          AppIcons.slidersHorizontal,
                           color: _tags.isNotEmpty
                               ? Colors.white
                               : AppColors.primary,
@@ -185,14 +128,12 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
               ],
             ),
 
-            const SizedBox(height: 22),
-
+            const SizedBox(height: 18),
             // =================================================
             // 公開ルーム
             // =================================================
             Text(
               "公開ルーム",
-
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -210,16 +151,23 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                   for (final tag in _tags)
                     InputChip(
                       label: Text("#$tag"),
-                      labelStyle: const TextStyle(
+                      labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
+                        color: context.pal.isDark
+                            ? Colors.white
+                            : AppColors.primary,
                       ),
-                      backgroundColor: AppColors.primarySoft,
+                      // 暗い画面では、明るいうすい面が浮かないよう、テーマの色を少し透かした面にする
+                      backgroundColor: context.pal.isDark
+                          ? AppColors.primary.withValues(alpha: 0.22)
+                          : AppColors.primarySoft,
                       side: BorderSide.none,
                       shape: const StadiumBorder(),
                       visualDensity: VisualDensity.compact,
-                      deleteIconColor: AppColors.primary,
+                      deleteIconColor: context.pal.isDark
+                          ? Colors.white70
+                          : AppColors.primary,
                       onDeleted: () => setState(
                         () => _tags = [
                           for (final t in _tags)
@@ -237,17 +185,14 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
             // Firestoreから公開ルームを取得
             // =================================================
             StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection("rooms")
-                  .where("isPublic", isEqualTo: true)
-                  .snapshots(),
+              stream: _rooms,
 
               builder: (context, snapshot) {
                 // =============================================
                 // 読み込み中
                 // =============================================
 
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (!snapshot.hasData && !snapshot.hasError) {
                   return const Center(
                     child: Padding(
                       padding: EdgeInsets.all(30),
@@ -262,19 +207,12 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                 // =============================================
 
                 if (snapshot.hasError) {
-                  return Container(
-                    padding: const EdgeInsets.all(20),
-
-                    decoration: BoxDecoration(
-                      color: cardColor,
-
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-
-                    child: Text(
-                      "公開ルームの取得に失敗しました\n${snapshot.error}",
-
-                      style: TextStyle(color: textColor),
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: EmptyMessage(
+                      icon: AppIcons.cloudSlash,
+                      text: "ルームを読み込めませんでした",
+                      subText: "通信の状態を確かめて、もう一度お試しください",
                     ),
                   );
                 }
@@ -289,30 +227,21 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
                     alignment: Alignment.center,
 
-                    decoration: BoxDecoration(
-                      color: cardColor,
-
-                      borderRadius: BorderRadius.circular(18),
-
-                      border: Border.all(
-                        color: isDark ? Colors.grey.shade800 : AppColors.border,
-                      ),
-                    ),
-
                     child: Column(
                       children: [
                         Container(
-                          width: 60,
-                          height: 60,
+                          width: 64,
+                          height: 64,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: isDark
-                                ? AppColors.primary.withValues(alpha: 0.18)
-                                : AppColors.primarySoft,
+                            border: Border.all(
+                              color: AppColors.primary,
+                              width: 2,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.meeting_room_outlined,
-                            size: 28,
+                          child: AppIcon(
+                            AppIcons.usersThree,
+                            size: 30,
                             color: AppColors.primary,
                           ),
                         ),
@@ -371,30 +300,21 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
 
                     alignment: Alignment.center,
 
-                    decoration: BoxDecoration(
-                      color: cardColor,
-
-                      borderRadius: BorderRadius.circular(18),
-
-                      border: Border.all(
-                        color: isDark ? Colors.grey.shade800 : AppColors.border,
-                      ),
-                    ),
-
                     child: Column(
                       children: [
                         Container(
-                          width: 60,
-                          height: 60,
+                          width: 64,
+                          height: 64,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: isDark
-                                ? AppColors.primary.withValues(alpha: 0.18)
-                                : AppColors.primarySoft,
+                            border: Border.all(
+                              color: AppColors.primary,
+                              width: 2,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.search_off,
-                            size: 28,
+                          child: AppIcon(
+                            AppIcons.magnifyingGlassMinus,
+                            size: 30,
                             color: AppColors.primary,
                           ),
                         ),

@@ -5,30 +5,37 @@
 // ・main()：Firebase の初期化、ダークモードの読み込み、タイマー通知の準備
 // ・MyApp：テーマ（ライト／ダーク）と日本語設定
 // ・AppStartScreen：ログインと登録の状態を見て、最初の画面を決める
-// ・MainNavigationScreen：下のタブ（ホーム／AIサポート／Link／学習記録／マイページ）
+// ・MainNavigationScreen：下のタブ（ホーム／学習計画／Link／学習記録／マイページ）
 // ・アプリ全体で共有する値：isDarkModeNotifier, dailyTargetHours,
 //   todayStudySeconds, weeklyStudySeconds, currentDay
 // ======================================================================
 
+import 'dart:async';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/home/home_screen.dart';
-import 'package:study_support_app/screens/ai_support/ai_screen.dart';
+import 'package:study_support_app/screens/plan/plan_screen.dart';
 import 'package:study_support_app/screens/link/link_screen.dart';
 import 'package:study_support_app/screens/record/record_screen.dart';
 import 'package:study_support_app/screens/mypage/mypage_screen.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:study_support_app/firebase_options.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:study_support_app/screens/start/splash_screen.dart';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/empty_message.dart';
+import 'package:study_support_app/theme/error_dialog.dart';
 import 'package:study_support_app/services/current_subject.dart';
 import 'package:study_support_app/services/block_list.dart';
 
@@ -58,6 +65,13 @@ final ValueNotifier<DateTime> currentDay = ValueNotifier<DateTime>(
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // アイコン（Phosphor Icons）のライセンスを、アプリのライセンス一覧に入れる
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Phosphor Icons',
+    ], await rootBundle.loadString('assets/fonts/Phosphor-LICENSE.txt'));
+  });
+
   if (!kIsWeb) {
     FlutterForegroundTask.initCommunicationPort();
   }
@@ -65,7 +79,7 @@ void main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // App Check（本物のこのアプリからのアクセスかを、Firebase が確かめるしくみ）
-  // AI（firebase_ai）は、これがないと断られる。
+  // AIの中継（cloudflare/ai-worker）も、この証明を使う。
   // ・作っている途中（debug）：テスト用の確かめ方。起動するとログに
   //   「debug secret」が出るので、Firebase のコンソールの App Check に登録する
   // ・公開する版（release）：Google Play の確かめ方（Play Integrity）
@@ -108,10 +122,38 @@ Future<void> _restoreDarkMode() async {
 
   isDarkModeNotifier.value = prefs.getBool(_darkModeKey) ?? false;
 
+  AppColors.isDark = isDarkModeNotifier.value;
+
   isDarkModeNotifier.addListener(() {
     prefs.setBool(_darkModeKey, isDarkModeNotifier.value);
+
+    // メインの色は、暗い画面では明るくするので、こちらも描きなおす
+    AppColors.isDark = isDarkModeNotifier.value;
+    _rebuildAll();
+  });
+
+  // メインの色（設定でえらんだ色）も、同じように覚えておく
+  AppColors.choice.value = ThemeColor.byId(prefs.getString(_themeColorKey));
+
+  AppColors.choice.addListener(() {
+    prefs.setString(_themeColorKey, AppColors.choice.value.id);
+
+    _rebuildAll();
   });
 }
+
+// 色はいろいろな画面で直接使っているので、開いている画面をすべて描きなおす
+// （入力中の文字やスクロールの位置は、そのまま残る）
+void _rebuildAll() {
+  void rebuild(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(rebuild);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(rebuild);
+}
+
+const _themeColorKey = 'themeColor';
 
 void initForegroundService() {
   FlutterForegroundTask.init(
@@ -147,7 +189,7 @@ class MyApp extends StatelessWidget {
       builder: (context, isDark, child) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: 'Study Support App',
+          title: 'Study Link',
 
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
@@ -164,10 +206,34 @@ class MyApp extends StatelessWidget {
           theme: ThemeData(
             useMaterial3: true,
             // 標準の部品（ボタン・くるくる回る印など）の色のもとになる色
-            colorSchemeSeed: AppColors.primary,
-            brightness: Brightness.light,
+            // 色の指定がないボタンなどの色を、えらんだ色そのものにする
+            // （種の色だけだと、チャコールのような灰色からピンクが作られてしまう）
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: AppColors.primary,
+              brightness: Brightness.light,
+            ).copyWith(primary: AppColors.primary, onPrimary: Colors.white),
             textTheme: GoogleFonts.notoSansJpTextTheme(),
             // 「…」を押すと出るメニュー（カードと同じ色・角丸）
+            // 戻る矢印は、全画面で角の丸い形に
+            actionIconTheme: ActionIconThemeData(
+              backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowLeft),
+            ),
+            // 上の帯は、スクロールしても色や影を変えない
+            appBarTheme: const AppBarTheme(
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
+            ),
+            // たしかめる小さな画面・下から出る画面の角の丸さ
+            dialogTheme: DialogThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
+            bottomSheetTheme: const BottomSheetThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+            ),
             popupMenuTheme: PopupMenuThemeData(
               color: Colors.white,
               surfaceTintColor: Colors.transparent,
@@ -175,13 +241,19 @@ class MyApp extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            progressIndicatorTheme: const ProgressIndicatorThemeData(
+            progressIndicatorTheme: ProgressIndicatorThemeData(
               color: AppColors.primary,
             ),
-            textSelectionTheme: const TextSelectionThemeData(
+            textSelectionTheme: TextSelectionThemeData(
               cursorColor: AppColors.primary,
               selectionColor: AppColors.selection,
               selectionHandleColor: AppColors.primary,
+            ),
+            // 文字だけのボタン（「キャンセル」など）は、白の上で読みやすい濃い側の色
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primaryDeep,
+              ),
             ),
           ),
 
@@ -189,9 +261,31 @@ class MyApp extends StatelessWidget {
           darkTheme: ThemeData(
             useMaterial3: true,
             // 決めておかないと、標準の部品が紫になる
-            colorSchemeSeed: AppColors.primary,
-            brightness: Brightness.dark,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: AppColors.primary,
+              brightness: Brightness.dark,
+            ).copyWith(primary: AppColors.primary, onPrimary: Colors.white),
             // 「…」を押すと出るメニュー（カードより少し明るい色・角丸）
+            // 戻る矢印は、全画面で角の丸い形に
+            actionIconTheme: ActionIconThemeData(
+              backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowLeft),
+            ),
+            // 上の帯は、スクロールしても色や影を変えない
+            appBarTheme: const AppBarTheme(
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
+            ),
+            // たしかめる小さな画面・下から出る画面の角の丸さ
+            dialogTheme: DialogThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
+            bottomSheetTheme: const BottomSheetThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+            ),
             popupMenuTheme: PopupMenuThemeData(
               color: const Color(0xFF2A2A2A),
               surfaceTintColor: Colors.transparent,
@@ -203,19 +297,19 @@ class MyApp extends StatelessWidget {
             // 全体の背景を黒ベースに
 
             // ダークモード時のボトムナビゲーションの色を統一
-            bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+            bottomNavigationBarTheme: BottomNavigationBarThemeData(
               backgroundColor: Color(0xFF1E1E1E),
-              selectedItemColor: AppColors.primary,
+              selectedItemColor: AppColors.navSelected,
               unselectedItemColor: Colors.white60,
             ),
 
             textTheme: GoogleFonts.notoSansJpTextTheme(
               ThemeData.dark().textTheme, // ダークモード用の文字色を適用
             ),
-            progressIndicatorTheme: const ProgressIndicatorThemeData(
+            progressIndicatorTheme: ProgressIndicatorThemeData(
               color: AppColors.primary,
             ),
-            textSelectionTheme: const TextSelectionThemeData(
+            textSelectionTheme: TextSelectionThemeData(
               cursorColor: AppColors.primary,
               selectionColor: AppColors.selection,
               selectionHandleColor: AppColors.primary,
@@ -229,22 +323,39 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class AppStartScreen extends StatelessWidget {
+class AppStartScreen extends StatefulWidget {
   const AppStartScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+  State<AppStartScreen> createState() => _AppStartScreenState();
+}
 
-    if (user == null) {
-      return const SplashScreen();
+class _AppStartScreenState extends State<AppStartScreen> {
+  final _user = FirebaseAuth.instance.currentUser;
+
+  late Future<bool> _registered = _checkRegistered();
+
+  // 登録ずみか（圏外などで、たしかめられないときは例外）
+  Future<bool> _checkRegistered() async {
+    final ref = FirebaseFirestore.instance.collection('users').doc(_user?.uid);
+
+    // スマホに残っていれば、待たずに始める
+    try {
+      final saved = await ref.get(const GetOptions(source: Source.cache));
+      if (saved.exists) return true;
+    } catch (_) {
+      // 残っていない
     }
 
-    return FutureBuilder<DocumentSnapshot>(
-      future: FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get(),
+    return (await serverOnly(ref.get)).exists;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_user == null) return const SplashScreen();
+
+    return FutureBuilder<bool>(
+      future: _registered,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -252,12 +363,55 @@ class AppStartScreen extends StatelessWidget {
           );
         }
 
-        if (snapshot.hasData && snapshot.data!.exists) {
-          return const MainNavigationScreen();
-        }
+        // 読めないときに最初の画面を出すと、登録ずみの人が登録しなおしてしまう
+        if (snapshot.hasError) return _buildRetry(context);
 
-        return const SplashScreen();
+        return snapshot.data == true
+            ? const MainNavigationScreen()
+            : const SplashScreen();
       },
+    );
+  }
+
+  Widget _buildRetry(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.pal.card,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const Expanded(
+              child: EmptyMessage(
+                icon: AppIcons.wifiSlash,
+                text: '読みこめませんでした',
+                subText: '通信の状態を確かめて、もう一度お試しください',
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(17, 0, 17, 24),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _registered = _checkRegistered();
+                    });
+                  },
+                  child: const Text(
+                    'もう一度',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -280,7 +434,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   List<Widget> get _screens => [
     const HomeScreen(),
 
-    const AiScreen(),
+    const PlanScreen(),
     const LinkScreen(),
     const RecordScreen(),
     const MypageScreen(),
@@ -289,6 +443,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   @override
   void initState() {
     super.initState();
+
+    // 圏外で先へ進んだあとに保存が断られたら、知らせる
+    saveFailedLater.addListener(_onSaveFailedLater);
 
     _controller = AnimationController(
       vsync: this,
@@ -309,8 +466,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   void dispose() {
+    saveFailedLater.removeListener(_onSaveFailedLater);
     _controller.dispose();
     super.dispose();
+  }
+
+  // 知らせている途中は、もう1つ出さない
+  bool _showingSaveFailed = false;
+
+  Future<void> _onSaveFailedLater() async {
+    if (_showingSaveFailed || !mounted) return;
+
+    _showingSaveFailed = true;
+    await showErrorDialog(context, '保存できなかった内容があります。\n通信の状態を確かめて、もう一度お試しください。');
+    _showingSaveFailed = false;
   }
 
   void _changeTab(int index) {
@@ -349,31 +518,36 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
               child: Row(
                 children: [
                   navItem(
-                    icon: Icons.home,
+                    icon: AppIcons.house,
+                    selectedIcon: AppIcons.houseFill,
                     label: "ホーム",
                     index: 0,
                     isDark: isDark,
                   ),
                   navItem(
-                    icon: Icons.auto_awesome,
-                    label: "AIサポート",
+                    icon: AppIcons.calendarBlank,
+                    selectedIcon: AppIcons.calendarBlankFill,
+                    label: "学習計画",
                     index: 1,
                     isDark: isDark,
                   ),
                   navItem(
-                    icon: Icons.diversity_3,
+                    icon: AppIcons.usersThree,
+                    selectedIcon: AppIcons.usersThreeFill,
                     label: "Link",
                     index: 2,
                     isDark: isDark,
                   ),
                   navItem(
-                    icon: Icons.bar_chart,
+                    icon: AppIcons.chartBar,
+                    selectedIcon: AppIcons.chartBarFill,
                     label: "学習記録",
                     index: 3,
                     isDark: isDark,
                   ),
                   navItem(
-                    icon: Icons.person,
+                    icon: AppIcons.user,
+                    selectedIcon: AppIcons.userFill,
                     label: "マイページ",
                     index: 4,
                     isDark: isDark,
@@ -389,6 +563,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   Widget navItem({
     required IconData icon,
+    required IconData selectedIcon,
     required String label,
     required int index,
     required bool isDark,
@@ -396,45 +571,61 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     final selected = _selectedIndex == index;
 
     // 選択中・非選択中の色をダークモードに応じて分岐
-    final selectedColor = AppColors.primary;
-    final unselectedColor = isDark ? Colors.white60 : const Color(0xFFB5B5B5);
-    final unselectedTextCol = isDark ? Colors.white60 : const Color(0xFF9E9E9E);
+    // 選んでいるものはテーマの色で、アイコンは塗り、名前は太字
+    // ほかは灰色の線のアイコン
+    final selectedColor = AppColors.navSelected;
+    final unselectedColor = AppColors.navUnselectedIcon;
+    final unselectedTextCol = AppColors.navUnselectedText;
 
     return Expanded(
-      child: InkWell(
-        onTap: () => _changeTab(index),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: AnimatedBuilder(
-          animation: _animation,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: _animatedIndex == index ? _animation.value : 1.0,
-              child: child,
-            );
-          },
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Icon(
-                  icon,
-                  size: 27,
-                  color: selected ? selectedColor : unselectedColor,
+      // 画面の読み上げで、ボタンであることと、選んでいるかが伝わるように
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: () => _changeTab(index),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          child: AnimatedBuilder(
+            animation: _animation,
+            builder: (context, child) {
+              return Transform.scale(
+                scale: _animatedIndex == index ? _animation.value : 1.0,
+                child: child,
+              );
+            },
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: AppIcon(
+                    selected ? selectedIcon : icon,
+                    size: 26,
+                    color: selected ? selectedColor : unselectedColor,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 0),
-              Text(
-                label,
-                style: GoogleFonts.notoSansJp(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: -0.2,
-                  color: selected ? selectedColor : unselectedTextCol,
+                const SizedBox(height: 0),
+                Text(
+                  label,
+                  // スマホの文字を大きくしていても、2行にならないように
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.15),
+                  style: GoogleFonts.notoSansJp(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                    letterSpacing: -0.2,
+                    color: selected ? selectedColor : unselectedTextCol,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

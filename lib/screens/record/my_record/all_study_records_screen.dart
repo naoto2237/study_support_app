@@ -171,9 +171,7 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
   }
 
   Widget _buildScreen(List<Map<String, dynamic>> records) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final backgroundColor = context.pal.page;
+    final backgroundColor = context.pal.card;
 
     final months = _groupByMonth(records);
 
@@ -201,22 +199,21 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+              padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
               itemCount: months.length,
               itemBuilder: (context, index) {
                 final month = months[index];
 
-                return _monthCard(month.key, month.value, isDark);
+                return _monthCard(month.key, month.value);
               },
             ),
     );
   }
 
-  // 1か月分のカード（上に「2026年11月」と月の合計、下に日ごとの行）
+  // 1か月分（枠は使わない。上に「2026年11月」と月の合計、下に日ごとの行）
   Widget _monthCard(
     String monthKey,
     List<Map<String, dynamic>> records,
-    bool isDark,
   ) {
     final year = monthKey.substring(0, 4);
     final month = int.parse(monthKey.substring(5, 7));
@@ -230,14 +227,8 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
       if (seconds > maxSeconds) maxSeconds = seconds;
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
-      decoration: BoxDecoration(
-        color: widget.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? Colors.white12 : AppColors.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 24),
       child: Column(
         children: [
           Row(
@@ -246,7 +237,7 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
                 "$year年$month月",
                 style: TextStyle(
                   color: widget.textColor,
-                  fontSize: 15,
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -257,7 +248,7 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
               ),
               Text(
                 StudyRecordRow.formatStudyTime(totalSeconds),
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.green,
                   fontSize: 14,
                   fontWeight: FontWeight.bold,

@@ -11,7 +11,9 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/confirm_dialog.dart';
@@ -122,7 +124,8 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
   // 保存
   // ============================================================
 
-  Future<void> _save() async {
+  // overwrite: ほかの人が先に書きかえていても、上書きする
+  Future<void> _save({bool overwrite = false}) async {
     if (!_canSave) return;
 
     final user = FirebaseAuth.instance.currentUser;
@@ -142,24 +145,81 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
       final body = _bodyController.text.trimRight();
 
       if (_isNew) {
-        await _notes.add({
-          'title': title,
-          'body': body,
-          'createdBy': user.uid,
-          'createdByName': userName,
-          'updatedBy': user.uid,
-          'updatedByName': userName,
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+        await saveOrQueue(
+          _notes.add({
+            'title': title,
+            'body': body,
+            'createdBy': user.uid,
+            'createdByName': userName,
+            'updatedBy': user.uid,
+            'updatedByName': userName,
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }),
+        );
       } else {
-        await _notes.doc(widget.noteId).update({
-          'title': title,
-          'body': body,
-          'updatedBy': user.uid,
-          'updatedByName': userName,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+        final ref = _notes.doc(widget.noteId);
+
+        // ほかの人の書きかえと比べるので、通信できないときは保存しない
+        // （圏外では、待ってから失敗になるため、先に確かめる）
+        try {
+          await serverOnly(ref.get);
+        } catch (e) {
+          debugPrint('ノートを読めませんでした: $e');
+          if (!mounted) return;
+          setState(() => _isSaving = false);
+          _showMessage('圏外のため、保存できませんでした。\n通信できるところで、もう一度お試しください。');
+          return;
+        }
+
+        // 開いたあとに、ほかの人が書きかえていないかを確かめてから保存する
+        final changedBy = await FirebaseFirestore.instance
+            .runTransaction<String?>((transaction) async {
+              final now = (await transaction.get(ref)).data();
+              if (now == null) throw StateError('ノートが消されています');
+
+              final nowTitle = (now['title'] ?? '').toString();
+              final nowBody = (now['body'] ?? '').toString();
+              final changed = nowTitle != _savedTitle || nowBody != _savedBody;
+
+              // 最後に保存したのが自分のとき（前に送った保存が、あとから届いたなど）
+              final mine =
+                  now['updatedBy'] == user.uid ||
+                  (nowTitle == title && nowBody == body);
+
+              if (!overwrite && changed && !mine) {
+                return (now['updatedByName'] ?? 'ほかの人').toString();
+              }
+
+              transaction.update(ref, {
+                'title': title,
+                'body': body,
+                'updatedBy': user.uid,
+                'updatedByName': userName,
+                'updatedAt': FieldValue.serverTimestamp(),
+              });
+              return null;
+            })
+            .timeout(const Duration(seconds: 20));
+
+        if (!mounted) return;
+
+        if (changedBy != null) {
+          setState(() => _isSaving = false);
+
+          final ok = await showConfirmDialog(
+            context,
+            title: 'ほかの人が書きかえました',
+            message:
+                'このノートを開いているあいだに、$changedByさんが保存しました。\n'
+                '上書きすると、$changedByさんの書いた分は消えます。',
+            okText: '上書き',
+            okColor: AppColors.red,
+          );
+
+          if (ok == true && mounted) await _save(overwrite: true);
+          return;
+        }
       }
 
       if (!mounted) return;
@@ -194,7 +254,7 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
     setState(() => _isSaving = true);
 
     try {
-      await _notes.doc(widget.noteId).delete();
+      await saveOrQueue(_notes.doc(widget.noteId).delete());
 
       if (!mounted) return;
       _savedTitle = _titleController.text;
@@ -240,7 +300,7 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         content: Text(
           message,
           style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
@@ -248,10 +308,10 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
+            child: Text(
               '閉じる',
               style: TextStyle(
-                color: AppColors.primary,
+                color: AppColors.primaryInk,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -287,10 +347,6 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
           centerTitle: false,
           titleSpacing: 0,
           iconTheme: IconThemeData(color: p.text),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Container(height: 1, color: p.divider),
-          ),
           title: Text(
             _isNew ? '新しいノート' : 'ノート',
             style: TextStyle(
@@ -303,18 +359,15 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
             if (canDelete)
               IconButton(
                 tooltip: '削除',
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppColors.red,
-                ),
+                icon: AppIcon(AppIcons.trash, color: AppColors.red),
                 onPressed: _isSaving ? null : _confirmDelete,
               ),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton(
-                onPressed: _canSave ? _save : null,
+                onPressed: _canSave ? () => _save() : null,
                 child: _isSaving
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
@@ -325,7 +378,7 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
                     : Text(
                         '保存',
                         style: TextStyle(
-                          color: _canSave ? AppColors.primary : p.muted,
+                          color: _canSave ? AppColors.primaryInk : p.muted,
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
                         ),
@@ -343,9 +396,7 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
     final p = context.pal;
 
     if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
     if (_loadFailed) {
@@ -360,7 +411,7 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
     return SafeArea(
       top: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+        padding: const EdgeInsets.fromLTRB(17, 8, 17, 24),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           // 題名

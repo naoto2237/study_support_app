@@ -13,12 +13,15 @@
 // ======================================================================
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' show MainNavigationScreen;
 import 'package:study_support_app/screens/start/onboarding_screen.dart';
 import 'package:study_support_app/services/google_account.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/screens/settings/privacy_policy_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -28,7 +31,7 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  static const Color _blue = AppColors.primary;
+  static Color get _blue => AppColors.primary;
 
   // どちらのボタンを処理中か（処理中は、両方とも押せない）
   bool _isGoogleBusy = false;
@@ -128,58 +131,77 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             // パソコンの広い画面でも、横に広がりすぎないようにする
             constraints: const BoxConstraints(maxWidth: 480),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+              padding: const EdgeInsets.fromLTRB(17, 24, 17, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // ------------------------------------------
                   // アプリの名前とひとこと
                   // ------------------------------------------
-                  Center(
-                    child: Container(
-                      width: 88,
-                      height: 88,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primarySoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.menu_book_rounded,
-                        color: _blue,
-                        size: 46,
-                      ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+                    decoration: BoxDecoration(
+                      color: _blue,
+                      borderRadius: BorderRadius.circular(24),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    "Study-Link",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
-                      color: p.text,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "勉強の時間を記録して、\n友達といっしょにがんばろう",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.6,
-                      color: p.secondary,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // アプリのアイコン（まわりの余白が広い絵なので、少し大きくして入れる）
+                        Container(
+                          width: 72,
+                          height: 72,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Transform.scale(
+                            scale: 1.25,
+                            child: Image.asset(
+                              "assets/images/app_icon4.png",
+                              cacheWidth: 360,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 64),
+                        Text(
+                          "Study Link",
+                          style: GoogleFonts.outfit(
+                            fontSize: 44,
+                            height: 1.1,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        // 文字を大きくしていても、変なところで改行しないように
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            "勉強の時間を記録して、\n友達といっしょにがんばろう",
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 16,
+                              height: 1.6,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
 
-                  const SizedBox(height: 48),
+                  const SizedBox(height: 32),
 
                   if (_errorText != null)
                     Padding(
@@ -187,7 +209,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       child: Text(
                         _errorText!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           height: 1.5,
                           color: AppColors.red,
@@ -212,7 +234,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.login_rounded),
+                          : const _GoogleMark(),
                       label: const Text(
                         "Google で続ける",
                         style: TextStyle(
@@ -251,7 +273,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _isBusy ? null : _startAsGuest,
                       icon: _isGuestBusy
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
@@ -259,7 +281,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                 color: _blue,
                               ),
                             )
-                          : const Icon(Icons.person_outline_rounded),
+                          : const AppIcon(AppIcons.user),
                       label: const Text(
                         "ゲストではじめる",
                         style: TextStyle(
@@ -268,9 +290,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: _blue,
-                        backgroundColor: p.card,
-                        side: const BorderSide(color: _blue, width: 1.5),
+                        foregroundColor: p.primaryText,
+                        backgroundColor: p.primarySoft,
+                        side: BorderSide.none,
                         shape: const StadiumBorder(),
                       ),
                     ),
@@ -281,6 +303,23 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: p.secondary),
                   ),
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PrivacyPolicyScreen(),
+                      ),
+                    ),
+                    style: TextButton.styleFrom(foregroundColor: p.primaryText),
+                    child: const Text(
+                      "プライバシーポリシー",
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -289,4 +328,65 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       ),
     );
   }
+}
+
+// Google の「G」の印（白い丸の中に、4色の G）
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 28,
+      padding: const EdgeInsets.all(6),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+      ),
+      child: CustomPaint(painter: _GoogleMarkPainter()),
+    );
+  }
+}
+
+class _GoogleMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.2;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+
+    void arc(Color color, double from, double to) {
+      const degree = 3.1415926535 / 180;
+      canvas.drawArc(
+        rect,
+        from * degree,
+        (to - from) * degree,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = color,
+      );
+    }
+
+    // 右から時計まわり：青 → 緑 → 黄 → 赤
+    arc(const Color(0xFF4285F4), 0, 46);
+    arc(const Color(0xFF34A853), 46, 150);
+    arc(const Color(0xFFFBBC05), 150, 208);
+    arc(const Color(0xFFEA4335), 208, 316);
+
+    // まん中から右へのびる横の棒
+    canvas.drawRect(
+      Rect.fromLTRB(
+        size.width * 0.5,
+        size.height * 0.4,
+        size.width,
+        size.height * 0.4 + stroke,
+      ),
+      Paint()..color = const Color(0xFF4285F4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

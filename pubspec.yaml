@@ -51,10 +51,8 @@ dependencies:
   fl_chart: ^0.68.0
   jumping_dot: ^0.0.7
   path_provider: ^2.1.6
-  firebase_ai: ^5.2.0
   firebase_app_check: ^0.5.2
   google_sign_in: ^7.2.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -91,6 +89,16 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/haikei8.png
+    - assets/images/app_icon4.png
+    - assets/fonts/Phosphor-LICENSE.txt
+  # アプリ内のアイコン（Phosphor Icons。MIT ライセンス：assets/fonts/Phosphor-LICENSE.txt）
+  fonts:
+    - family: PhosphorRegular
+      fonts:
+        - asset: assets/fonts/Phosphor-Regular.ttf
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/fonts/Phosphor-Fill.ttf
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg
