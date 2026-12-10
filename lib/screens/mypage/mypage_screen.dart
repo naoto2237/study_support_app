@@ -1,13 +1,15 @@
 // ======================================================================
 // 【画面】マイページ（下のタブ「マイページ」）
 //
-// 主なクラス: MypageScreen / ProfileHeader（アイコン・名前などの上部）
+// 主なクラス: MypageScreen / ProfileHeader（アイコン・名前などの青いカード）
 // 開き方: main.dart の MainNavigationScreen／相手のプロフィール（user_profile_screen.dart）
 // ・targetUserId を渡すと、他の人のページとして表示する
-// ・下半分は mypage_profile_section.dart、設定アイコンから設定画面へ
+// ・青いカードの下は mypage_profile_section.dart、設定アイコンから設定画面へ
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -24,19 +26,14 @@ class MypageScreen extends StatefulWidget {
 
   const MypageScreen({super.key, this.targetUserId});
 
-  static const Color primaryBlue = AppColors.primary;
+  static Color get primaryBlue => AppColors.primary;
 
   @override
   State<MypageScreen> createState() => _MypageScreenState();
 }
 
 class _MypageScreenState extends State<MypageScreen> {
-  final ScrollController _scrollController = ScrollController();
-
-  double _scrollOffset = 0;
-
   // FirebaseのStreamはinitStateで1回だけ作成する。
-  // スクロールによるsetStateで再作成されないようにする。
   late final Stream<DocumentSnapshot<Map<String, dynamic>>> _userStream;
   bool _isMyPage = true;
   late final String _targetUserId;
@@ -76,148 +73,83 @@ class _MypageScreenState extends State<MypageScreen> {
       // 目標達成の数を、ほかの人にも見えるように保存しなおす（achievement_counter.dart）
       AchievementCounter.sync();
     }
-
-    // スクロール位置を取得
-    _scrollController.addListener(() {
-      if (!mounted) return;
-
-      setState(() {
-        _scrollOffset = _scrollController.offset;
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  // ページの色（ほかの画面と同じ、うすい灰色。暗い画面では黒に近い色）
-  // その上に白いカードを並べる
-  Color _pageColor(BuildContext context) {
-    return context.pal.page;
-  }
-
-  // 上の帯（スクロールしたときに出る）の文字とアイコンの色
-  Color _textColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? Colors.white
-        : Colors.black87;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _pageColor(context),
-      body: SafeArea(
-        top: false,
-        bottom: !_isMyPage,
-        child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          stream: _userStream,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _userStream,
+      builder: (context, snapshot) {
+        return Scaffold(
+          backgroundColor: context.pal.card,
+          appBar: _buildAppBar(snapshot.data?.data()),
+          body: SafeArea(
+            top: false,
+            bottom: !_isMyPage,
+            child: _buildBody(snapshot),
+          ),
+        );
+      },
+    );
+  }
 
-            if (snapshot.hasError) {
-              return const Center(child: Text("ユーザー情報の取得に失敗しました"));
-            }
+  Widget _buildBody(
+    AsyncSnapshot<DocumentSnapshot<Map<String, dynamic>>> snapshot,
+  ) {
+    if (snapshot.connectionState == ConnectionState.waiting &&
+        !snapshot.hasData) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
-            if (!snapshot.hasData) {
-              return const Center(child: Text("ログインしてください"));
-            }
+    if (snapshot.hasError) {
+      return const EmptyMessage(
+        icon: AppIcons.cloudSlash,
+        text: "プロフィールを読み込めませんでした",
+        subText: "通信の状態を確かめて、もう一度お試しください",
+      );
+    }
 
-            if (!snapshot.data!.exists) {
-              return const Center(child: Text("ユーザー情報が見つかりません"));
-            }
+    if (!snapshot.hasData) {
+      return const EmptyMessage(icon: AppIcons.userMinus, text: "ログインしてください");
+    }
 
-            final data = snapshot.data!.data()!;
+    if (!snapshot.data!.exists) {
+      return const EmptyMessage(
+        icon: AppIcons.userFocus,
+        text: "ユーザー情報が見つかりません",
+        subText: "通信の状態を確かめて、もう一度お試しください",
+      );
+    }
 
-            // isPublicの状態を取得（MypageProfileSectionへ渡す用）
-            final bool isPublic = data["isPublic"] ?? true;
+    final data = snapshot.data!.data()!;
 
-            return Stack(
-              children: [
-                // ======================================================
-                // ① 背景画像
-                //    ここはスクロールの外に置くので動かない
-                // ======================================================
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 335,
-                  child: Image.asset(
-                    'assets/images/haikei8.png',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                  ),
-                ),
+    // 学習記録を公開しているか
+    final bool isPublic = data["isPublic"] ?? true;
 
-                // ======================================================
-                // ③ 白い部分＋プロフィール内容
-                //    ここだけスクロールする
-                // ======================================================
-                RefreshIndicator(
-                  color: AppColors.primary,
-                  onRefresh: _refreshProfile,
-
-                  child: SingleChildScrollView(
-                    controller: _scrollController,
-
-                    physics: const AlwaysScrollableScrollPhysics(),
-
-                    child: Column(
-                      children: [
-                        // 背景画像を見せるための上部スペース
-                        SizedBox(height: _isMyPage ? 236 : 236),
-
-                        // プロフィールエリア（背景画像の上に重ねる、角の丸いシート）
-                        Container(
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: _pageColor(context),
-                            borderRadius: BorderRadius.only(
-                              topLeft: Radius.circular(16),
-                              topRight: Radius.circular(16),
-                            ),
-                          ),
-
-                          child: Column(
-                            children: [
-                              ProfileHeader(
-                                data: data,
-                                scrollOffset: _scrollOffset,
-                              ),
-
-                              MypageProfileSection(
-                                data: data,
-                                isMyPage: _isMyPage,
-                                userId: _targetUserId,
-                                isPublic: isPublic,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // ======================================================
-                // ④ スクロール時のAppBar
-                //    IgnorePointerでスクロール操作を邪魔しない
-                // ======================================================
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: _buildScrollAppBar(data),
-                ),
-              ],
-            );
-          },
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: _refreshProfile,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(17, 4, 17, 32),
+        child: Column(
+          children: [
+            ProfileHeader(
+              data: data,
+              userId: _targetUserId,
+              // 非公開のほかの人は、記録を読めないので、保存された数を出す
+              savedAchievedDays: !_isMyPage && !isPublic
+                  ? ((data[AchievementCounter.field] as num?)?.toInt() ?? 0)
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            MypageProfileSection(
+              data: data,
+              isMyPage: _isMyPage,
+              userId: _targetUserId,
+              isPublic: isPublic,
+            ),
+          ],
         ),
       ),
     );
@@ -235,62 +167,37 @@ class _MypageScreenState extends State<MypageScreen> {
   }
 
   // ======================================================
-  // スクロール時のAppBar
+  // 上の帯（自分：「マイページ」と設定／ほかの人：戻ると報告・ブロック）
   // ======================================================
-  Widget _buildScrollAppBar(Map<String, dynamic> data) {
-    final String name = data["name"] ?? "名前未設定";
-
-    final bool showAppBar = _scrollOffset >= 222;
-
-    final double iconProgress = ((_scrollOffset - 150) / 72).clamp(0.0, 1.0);
+  PreferredSizeWidget _buildAppBar(Map<String, dynamic>? data) {
+    final isTab = widget.targetUserId == null || widget.targetUserId!.isEmpty;
 
     return AppBar(
-      // 他人のプロフィールを表示しているときは戻るボタン（←）を自動で出す
-      automaticallyImplyLeading: !_isMyPage,
-
-      leading: !_isMyPage
-          ? IconButton(
-              icon: const Icon(Icons.arrow_back),
-              color: Color.lerp(
-                Colors.white,
-                _textColor(context),
-                iconProgress,
-              ),
-              onPressed: () {
-                Navigator.pop(context);
-              },
-            )
-          : null,
-
-      centerTitle: true,
+      automaticallyImplyLeading: !isTab,
+      titleSpacing: isTab ? null : 0,
+      centerTitle: false,
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: showAppBar ? _pageColor(context) : Colors.transparent,
-
-      title: showAppBar
-          ? Text(
-              name,
-              style: TextStyle(
-                fontSize: 17.5,
-                fontWeight: FontWeight.w900,
-                color: _textColor(context),
-                letterSpacing: -0.5,
-              ),
-            )
-          : null,
-
+      surfaceTintColor: Colors.transparent,
+      backgroundColor: context.pal.card,
+      iconTheme: IconThemeData(color: context.pal.text),
+      title: Text(
+        isTab ? "マイページ" : "プロフィール",
+        style: TextStyle(
+          color: context.pal.text,
+          fontSize: 19,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
       actions: [
         // 相手のプロフィールでは設定アイコンを表示しない
-        if (widget.targetUserId == null || widget.targetUserId!.isEmpty)
+        if (isTab)
           Padding(
             padding: const EdgeInsets.only(right: 7),
             child: IconButton(
-              icon: const Icon(Icons.settings_outlined),
-              color: Color.lerp(
-                Colors.white,
-                _textColor(context),
-                iconProgress,
-              ),
+              tooltip: "設定",
+              icon: const AppIcon(AppIcons.gearSix, size: 25),
+              color: context.pal.text,
               onPressed: () {
                 Navigator.push(
                   context,
@@ -303,21 +210,17 @@ class _MypageScreenState extends State<MypageScreen> {
           ),
 
         // 相手のプロフィールでは、報告・ブロックのメニュー
-        if (!_isMyPage)
+        if (!_isMyPage && data != null)
           Padding(
             padding: const EdgeInsets.only(right: 7),
             child: IconButton(
               tooltip: "報告・ブロック",
-              icon: const Icon(Icons.more_vert),
-              color: Color.lerp(
-                Colors.white,
-                _textColor(context),
-                iconProgress,
-              ),
+              icon: const AppIcon(AppIcons.dotsThreeVertical),
+              color: context.pal.text,
               onPressed: () => showReportBlockMenu(
                 context,
                 userId: _targetUserId,
-                userName: name,
+                userName: data["name"] ?? "名前未設定",
               ),
             ),
           ),
@@ -327,130 +230,122 @@ class _MypageScreenState extends State<MypageScreen> {
 }
 
 // ======================================================
-// 上部プロフィールヘッダー
+// 青いカード（アイコン・名前・一言コメント・友達などの数）
 // ======================================================
 
 class ProfileHeader extends StatelessWidget {
   final Map<String, dynamic> data;
-  final double scrollOffset;
+  final String userId;
+
+  // 目標達成の数を、記録を読まずに出すときの数（ProfileStatsSection と同じ）
+  final int? savedAchievedDays;
 
   const ProfileHeader({
     super.key,
     required this.data,
-    required this.scrollOffset,
+    required this.userId,
+    this.savedAchievedDays,
   });
+
+  static const double _iconSize = 80;
 
   @override
   Widget build(BuildContext context) {
     final String name = data["name"] ?? "名前未設定";
     final String icon = data["icon"] ?? "";
+    final String id = data["userId"] ?? "";
+    final String comment = (data["comment"] ?? "").toString().trim();
 
-    // ------------------------------------------
-    // スクロールに合わせてアイコンを小さくする
-    // ------------------------------------------
-    final double iconProgress = (scrollOffset / 562).clamp(0.0, 1.0);
+    final noIcon = Container(
+      // ダークモードでも同じうすい青（ユーザーアイコンの色は変えない）
+      color: AppColors.primarySoft,
+      // 外の丸の大きさに引っぱられず、指定の大きさで真ん中に描く
+      alignment: Alignment.center,
+      child: NoPhotoMark(diameter: _iconSize),
+    );
 
-    final double iconSize = 15.5 + (95 - 15.5) * (1 - iconProgress);
-
-    return SizedBox(
-      height: 123.5,
-      child: Stack(
-        clipBehavior: Clip.none,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ------------------------------------------
-          // アイコン・名前・ユーザーID
-          // ------------------------------------------
-          Positioned(
-            top: -47.5,
-            left: 0,
-            right: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // ------------------------------------------
-                // プロフィールアイコン
-                // ------------------------------------------
-                Transform.translate(
-                  offset: const Offset(0, 0),
-                  child: SizedBox(
-                    width: iconSize,
-                    height: iconSize,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        // ------------------------------------------
-                        // アイコン本体
-                        // ------------------------------------------
-                        Container(
-                          width: iconSize,
-                          height: iconSize,
-                          decoration: BoxDecoration(
-                            // アイコンのまわりの縁は、明るい画面でも暗い画面でも白
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.all(iconSize > 20 ? 3 : 0),
-                            child: ClipOval(
-                              child: icon.isNotEmpty
-                                  ? Image.network(
-                                      icon,
-                                      width: iconSize,
-                                      height: iconSize,
-                                      fit: BoxFit.cover,
-                                    )
-                                  : Container(
-                                      // ダークモードでも同じうすい青（ユーザーアイコンの色は変えない）
-                                      color: AppColors.primarySoft,
-                                      child: Icon(
-                                        Icons.person,
-                                        size: iconSize * 0.65,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          Row(
+            children: [
+              // アイコンのまわりの縁は、明るい画面でも暗い画面でも白
+              Container(
+                width: _iconSize,
+                height: _iconSize,
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
                 ),
-              ],
-            ),
+                child: ClipOval(
+                  child: icon.isEmpty
+                      ? noIcon
+                      : Image.network(
+                          icon,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => noIcon,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        height: 1.25,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (id.isNotEmpty)
+                      Text(
+                        id,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          // ------------------------------------------
-          // 名前・ユーザーID
-          // ------------------------------------------
-          Positioned(
-            top: 51.5,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 17.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    data["userId"] ?? "",
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white60
-                          : Colors.black54,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+
+          if (comment.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              comment,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
               ),
             ),
+          ],
+
+          const SizedBox(height: 18),
+
+          ProfileStatsSection(
+            userId: userId,
+            savedAchievedDays: savedAchievedDays,
           ),
         ],
       ),

@@ -9,8 +9,9 @@
 // ・見出しか中身のどちらかが空の行は、保存しない
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 // 1つ分（編集中は、入力欄の中身を持つ）
@@ -74,42 +75,15 @@ class CustomFieldsEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
 
-    InputDecoration decoration(String hint) {
-      return InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(color: p.muted, fontSize: 14),
-        // 文字数（0/10）は出さない（上限だけかける）
-        counterText: '',
-        isDense: true,
-        filled: true,
-        fillColor: p.field,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-        ),
-      );
-    }
+    // 文字数（0/10）は出さない（上限だけかける）
+    InputDecoration decoration(String hint) =>
+        appFieldDecoration(context, hint).copyWith(counterText: '');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "自由項目（${fields.length}/${CustomProfileField.maxCount}）",
-          style: TextStyle(fontSize: 13, color: p.secondary),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          "見出しと中身を自由に書けます",
-          style: TextStyle(fontSize: 11.5, color: p.muted),
-        ),
+        AppFieldLabel("自由項目（${fields.length}/${CustomProfileField.maxCount}）"),
+        Text("見出しと中身を自由に書けます", style: TextStyle(fontSize: 12, color: p.muted)),
         const SizedBox(height: 10),
 
         for (int i = 0; i < fields.length; i++)
@@ -150,11 +124,7 @@ class CustomFieldsEditor extends StatelessWidget {
                 IconButton(
                   tooltip: "消す",
                   onPressed: () => onRemove(i),
-                  icon: Icon(
-                    Icons.remove_circle_outline_rounded,
-                    color: p.muted,
-                    size: 22,
-                  ),
+                  icon: AppIcon(AppIcons.minusCircle, color: p.muted, size: 22),
                 ),
               ],
             ),
@@ -164,12 +134,17 @@ class CustomFieldsEditor extends StatelessWidget {
         if (fields.length < CustomProfileField.maxCount)
           TextButton.icon(
             onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded, size: 20),
+            icon: const AppIcon(AppIcons.plus, size: 20),
             label: const Text(
               "項目を足す",
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
-            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+            style: TextButton.styleFrom(
+              backgroundColor: p.primarySoft,
+              foregroundColor: p.primaryText,
+              minimumSize: const Size.fromHeight(46),
+              shape: const StadiumBorder(),
+            ),
           ),
       ],
     );

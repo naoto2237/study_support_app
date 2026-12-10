@@ -6,12 +6,13 @@
 // ・他人のページ：友達申請（友達・申請中・承認するに切りかわる）、
 //   メッセージ（友達か、相手が友達以外からも受け取る設定ならチャットへ）、応援
 // ・統計（友達・応援・目標達成）。「友達」から友達一覧へ
-// ・一言コメント、学年・学習目標・自由項目
+// ・学年・学習目標・自由項目
 // ・最近の学習記録（recent_records_section.dart）
-// ・見た目はほかの画面とそろえて、白いカード（枠つき・角丸16）を並べる
+// ・見た目は学習記録とそろえて、枠のあるカードを使わず、白い面に直接のせる
 // ・旧ファイル名: mypage_screen2.dart
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/mypage/profile_edit_screen.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -26,7 +27,6 @@ import 'package:study_support_app/screens/chat/chat_room_screen.dart';
 import 'package:study_support_app/screens/notification/friend_request_notification.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_colors.dart';
-import 'package:study_support_app/services/achievement_counter.dart';
 import 'package:study_support_app/screens/mypage/custom_profile_fields.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
@@ -34,16 +34,12 @@ import 'package:study_support_app/theme/empty_message.dart';
 // マイページで使う色（明るい画面・暗い画面）
 class _MypageColors {
   final Color card;
-  final Color border;
-  final Color divider;
   final Color text;
   final Color secondary;
   final Color muted;
 
   const _MypageColors({
     required this.card,
-    required this.border,
-    required this.divider,
     required this.text,
     required this.secondary,
     required this.muted,
@@ -55,19 +51,15 @@ class _MypageColors {
     return isDark
         ? const _MypageColors(
             card: Color(0xFF1E1E1E),
-            border: Colors.white12,
-            divider: Colors.white12,
             text: Colors.white,
             secondary: Colors.white70,
-            muted: Colors.white38,
+            muted: Colors.white60,
           )
         : const _MypageColors(
             card: Colors.white,
-            border: AppColors.border,
-            divider: AppColors.divider,
             text: Colors.black87,
             secondary: Colors.black54,
-            muted: Colors.black38,
+            muted: Colors.black54,
           );
   }
 }
@@ -86,7 +78,7 @@ class MypageProfileSection extends StatelessWidget {
     required this.isPublic,
   });
 
-  static const Color primaryBlue = AppColors.primary;
+  static Color get primaryBlue => AppColors.primary;
 
   void _openEditScreen(BuildContext context) {
     if (!isMyPage) return;
@@ -106,8 +98,6 @@ class MypageProfileSection extends StatelessWidget {
     // 自由項目（見出しと中身。プロフィール編集で書く）
     final customFields = CustomProfileField.read(data["customFields"]);
 
-    final String comment = (data["comment"] ?? "").toString().trim();
-
     // 他人のページかつ非公開の場合かどうか
     final bool isPrivateOther = !isMyPage && !isPublic;
 
@@ -117,19 +107,19 @@ class MypageProfileSection extends StatelessWidget {
         : null;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 17),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ------------------------------------------
-          // プロフィールアクション（前のデザインのまま：灰色の丸いボタン）
+          // プロフィールアクション（うすい青の丸いボタン）
           // ------------------------------------------
           Row(
             children: [
               Expanded(
                 child: isMyPage
                     ? _ActionButton(
-                        icon: Icons.bar_chart_rounded,
+                        icon: AppIcons.chartBar,
                         text: "プロフィール分析",
                         onTap: () {
                           Navigator.push(
@@ -145,12 +135,12 @@ class MypageProfileSection extends StatelessWidget {
                     : _FriendButton(userId: userId, data: data),
               ),
 
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
 
               Expanded(
                 child: isMyPage
                     ? _ActionButton(
-                        icon: Icons.edit,
+                        icon: AppIcons.pencilSimple,
                         text: "プロフィール編集",
                         onTap: () => _openEditScreen(context),
                       )
@@ -160,42 +150,13 @@ class MypageProfileSection extends StatelessWidget {
 
               // 他の人のページだけ「応援」（1人1日1回まで）
               if (!isMyPage) ...[
-                const SizedBox(width: 14),
+                const SizedBox(width: 10),
                 Expanded(child: _CheerButton(userId: userId)),
               ],
             ],
           ),
 
-          const SizedBox(height: 12.5),
-
-          // ------------------------------------------
-          // プロフィール統計（友達・応援・目標達成。前のデザインのまま）
-          // ------------------------------------------
-          ProfileStatsSection(
-            userId: userId,
-            // 非公開のほかの人は、記録を読めないので、保存された数を出す
-            savedAchievedDays: isPrivateOther
-                ? ((data[AchievementCounter.field] as num?)?.toInt() ?? 0)
-                : null,
-          ),
-
-          const SizedBox(height: 15),
-
-          // ------------------------------------------
-          // 一言コメント
-          // ------------------------------------------
-          if (comment.isNotEmpty) ...[
-            Center(
-              child: Text(
-                comment,
-                style: TextStyle(color: colors.text, fontSize: 14, height: 1.5),
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 18),
-          ],
-
-          const SizedBox(height: 7),
+          const SizedBox(height: 26),
 
           // ------------------------------------------
           // プロフィール項目
@@ -204,56 +165,47 @@ class MypageProfileSection extends StatelessWidget {
 
           const SizedBox(height: 8),
 
-          _Card(
-            colors: colors,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
+          Column(
+            children: [
+              _ProfileRow(
+                icon: AppIcons.graduationCap,
+                title: "学年・職種",
+                value: grade,
+                colors: colors,
+                onTap: onEdit,
+              ),
+              _ProfileRow(
+                icon: AppIcons.flag,
+                iconColor: AppColors.red,
+                title: "学習目標",
+                value: goal,
+                colors: colors,
+                onTap: onEdit,
+              ),
+
+              // 自由項目（見出しも中身も、その人が書いたもの）
+              for (int i = 0; i < customFields.length; i++)
                 _ProfileRow(
-                  icon: Icons.school_outlined,
-                  title: "学年・職種",
-                  value: grade,
+                  icon: AppIcons.textAlignLeft,
+                  iconColor: AppColors.green,
+                  title: customFields[i].label,
+                  value: customFields[i].value,
                   colors: colors,
                   onTap: onEdit,
                 ),
+
+              // 自分のページでは、自由項目を足す入口を出す
+              if (isMyPage && customFields.length < CustomProfileField.maxCount)
                 _ProfileRow(
-                  icon: Icons.flag_outlined,
-                  iconColor: AppColors.red,
-                  title: "学習目標",
-                  value: goal,
+                  icon: AppIcons.plus,
+                  iconColor: AppColors.primary,
+                  title: "自由項目を足す",
+                  value: "",
+                  showValue: false,
                   colors: colors,
                   onTap: onEdit,
-                  // 自由項目がなく、ほかの人のページなら、ここが最後の行
-                  showDivider: customFields.isNotEmpty || isMyPage,
                 ),
-
-                // 自由項目（見出しも中身も、その人が書いたもの）
-                for (int i = 0; i < customFields.length; i++)
-                  _ProfileRow(
-                    icon: Icons.notes_rounded,
-                    iconColor: AppColors.green,
-                    title: customFields[i].label,
-                    value: customFields[i].value,
-                    colors: colors,
-                    onTap: onEdit,
-                    showDivider: i < customFields.length - 1 || isMyPage,
-                  ),
-
-                // 自分のページでは、自由項目を足す入口を出す
-                if (isMyPage &&
-                    customFields.length < CustomProfileField.maxCount)
-                  _ProfileRow(
-                    icon: Icons.add_rounded,
-                    iconColor: AppColors.primary,
-                    title: "自由項目を足す",
-                    value: "",
-                    showValue: false,
-                    colors: colors,
-                    onTap: onEdit,
-                    showDivider: false,
-                  ),
-              ],
-            ),
+            ],
           ),
 
           const SizedBox(height: 22),
@@ -262,13 +214,12 @@ class MypageProfileSection extends StatelessWidget {
           // 学習記録（非公開の場合は、記録の代わりに案内を出す）
           // ------------------------------------------
           if (isPrivateOther)
-            _Card(
-              colors: colors,
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              child: const SizedBox(
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: SizedBox(
                 width: double.infinity,
                 child: EmptyMessage(
-                  icon: Icons.lock_outline_rounded,
+                  icon: AppIcons.lock,
                   text: "このユーザーは学習記録を非公開にしています",
                 ),
               ),
@@ -279,9 +230,8 @@ class MypageProfileSection extends StatelessWidget {
               textColor: colors.text,
               secondaryColor: colors.secondary,
               userId: userId,
+              flat: true,
             ),
-
-          SizedBox(height: isMyPage ? 140 : 200),
         ],
       ),
     );
@@ -301,11 +251,11 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
+      padding: EdgeInsets.zero,
       child: Text(
         title,
         style: TextStyle(
-          fontSize: 16,
+          fontSize: 18,
           fontWeight: FontWeight.bold,
           color: color,
         ),
@@ -315,37 +265,7 @@ class _SectionTitle extends StatelessWidget {
 }
 
 // ======================================================
-// カード（ほかの画面と同じ：枠つき・角丸16）
-// ======================================================
-
-class _Card extends StatelessWidget {
-  final _MypageColors colors;
-  final EdgeInsetsGeometry padding;
-  final Widget child;
-
-  const _Card({
-    required this.colors,
-    required this.padding,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
-      ),
-      child: child,
-    );
-  }
-}
-
-// ======================================================
-// アクションボタン（前のデザイン：灰色の丸いボタン）
+// アクションボタン（うすい青の丸いボタン）
 // ======================================================
 
 class _ActionButton extends StatelessWidget {
@@ -375,20 +295,21 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // 暗い画面では、灰色の代わりにうすい白にする
+    final deep = context.pal.primaryText;
+
     final background = highlighted
         ? (red
               ? AppColors.red.withValues(alpha: isDark ? 0.2 : 0.1)
-              : context.pal.primarySoft)
-        : (isDark ? Colors.white12 : Colors.grey.shade200);
+              : AppColors.primary)
+        : context.pal.primarySoft;
     final foreground = highlighted
-        ? (red ? AppColors.red : AppColors.primary)
+        ? (red ? AppColors.red : Colors.white)
         : dimmed
         ? context.pal.muted
-        : (isDark ? Colors.white : Colors.black87);
+        : deep;
 
     return SizedBox(
-      height: 35,
+      height: 46,
       child: ElevatedButton(
         onPressed: onTap,
         style: ElevatedButton.styleFrom(
@@ -397,23 +318,29 @@ class _ActionButton extends StatelessWidget {
           elevation: 0,
           shadowColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(23),
           ),
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18),
+        // 入りきらないときだけ縮める
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(icon, size: 18),
 
-            const SizedBox(width: 7),
+              const SizedBox(width: 7),
 
-            Text(
-              text,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-          ],
+              Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -562,16 +489,15 @@ class _FriendButtonState extends State<_FriendButton> {
 
                 if (isFriend) {
                   return _ActionButton(
-                    icon: Icons.people_rounded,
+                    icon: AppIcons.users,
                     text: "友達",
-                    highlighted: true,
                     onTap: _unfriend,
                   );
                 }
 
                 if (received) {
                   return _ActionButton(
-                    icon: Icons.how_to_reg_rounded,
+                    icon: AppIcons.userCheck,
                     text: "承認する",
                     highlighted: true,
                     onTap: _accept,
@@ -580,15 +506,16 @@ class _FriendButtonState extends State<_FriendButton> {
 
                 if (sent) {
                   return _ActionButton(
-                    icon: Icons.schedule_rounded,
+                    icon: AppIcons.clock,
                     text: "申請中",
                     onTap: _cancel,
                   );
                 }
 
                 return _ActionButton(
-                  icon: Icons.person_add_alt_1,
+                  icon: AppIcons.userPlus,
                   text: "友達申請",
+                  highlighted: true,
                   onTap: () {
                     FriendRequestDialog.show(
                       context,
@@ -646,7 +573,7 @@ class _MessageButton extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
           insetPadding: const EdgeInsets.symmetric(horizontal: 40),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(28),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
@@ -654,16 +581,16 @@ class _MessageButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 64,
+                  height: 64,
                   decoration: BoxDecoration(
-                    color: p.primarySoft,
                     shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.primary, width: 2),
                   ),
-                  child: const Icon(
-                    Icons.lock_outline_rounded,
+                  child: AppIcon(
+                    AppIcons.lock,
+                    size: 30,
                     color: AppColors.primary,
-                    size: 26,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -693,9 +620,7 @@ class _MessageButton extends StatelessWidget {
                     onPressed: () => Navigator.pop(dialogContext),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      shape: const StadiumBorder(),
                     ),
                     child: const Text(
                       '閉じる',
@@ -717,9 +642,7 @@ class _MessageButton extends StatelessWidget {
       userId: userId,
       builder: (context, canMessage, loading) {
         return _ActionButton(
-          icon: canMessage || loading
-              ? Icons.chat_outlined
-              : Icons.lock_outline_rounded,
+          icon: canMessage || loading ? AppIcons.chatCircle : AppIcons.lock,
           text: "メッセージ",
           dimmed: !canMessage && !loading,
           onTap: loading
@@ -778,9 +701,7 @@ class _CheerButtonState extends State<_CheerButton> {
         final cheered = snapshot.data ?? false;
 
         return _ActionButton(
-          icon: cheered
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
+          icon: cheered ? AppIcons.heartFill : AppIcons.heart,
           text: cheered ? "応援済み" : "応援する",
           highlighted: cheered,
           red: true,
@@ -792,7 +713,7 @@ class _CheerButtonState extends State<_CheerButton> {
 }
 
 // ======================================================
-// プロフィール統計（友達・応援・目標達成。前のデザイン）
+// プロフィール統計（友達・応援・目標達成。青いカードの中なので白い文字）
 // ======================================================
 
 class ProfileStatsSection extends StatelessWidget {
@@ -810,10 +731,6 @@ class ProfileStatsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final dividerColor = isDark ? Colors.white24 : Colors.grey.shade300;
-
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('users')
@@ -827,7 +744,7 @@ class ProfileStatsSection extends StatelessWidget {
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           // 非公開のほかの人の記録は読めないので、読みにいかない
           stream: savedAchievedDays != null
-              ? const Stream.empty()
+              ? Stream.empty()
               : FirebaseFirestore.instance
                     .collection('users')
                     .doc(userId)
@@ -845,10 +762,12 @@ class ProfileStatsSection extends StatelessWidget {
               }).length;
             }
 
-            return Padding(
-              // 外側の余白（17）と合わせて、前と同じ 34 にする
-              padding: const EdgeInsets.symmetric(horizontal: 17),
-
+            return Container(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.primaryDeep,
+                borderRadius: BorderRadius.circular(18),
+              ),
               child: Row(
                 children: [
                   // ======================================
@@ -872,8 +791,6 @@ class ProfileStatsSection extends StatelessWidget {
                     ),
                   ),
 
-                  Container(width: 1, height: 16, color: dividerColor),
-
                   // ======================================
                   // 応援
                   // ======================================
@@ -889,8 +806,6 @@ class ProfileStatsSection extends StatelessWidget {
                       },
                     ),
                   ),
-
-                  Container(width: 1, height: 16, color: dividerColor),
 
                   // ======================================
                   // 目標達成
@@ -918,26 +833,26 @@ class _ProfileStatItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Column(
       children: [
         Text(
           count,
-          style: GoogleFonts.roboto(
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-            color: AppColors.primary,
+          style: GoogleFonts.outfit(
+            fontSize: 26,
+            height: 1.2,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
           ),
         ),
 
-        const SizedBox(height: 1),
+        SizedBox(height: 1),
 
         Text(
           label,
           style: TextStyle(
-            fontSize: 13,
-            color: isDark ? Colors.white70 : Colors.black54,
+            fontSize: 12.5,
+            color: Colors.white,
+            fontWeight: FontWeight.w500,
           ),
           textAlign: TextAlign.center,
         ),
@@ -947,7 +862,7 @@ class _ProfileStatItem extends StatelessWidget {
 }
 
 // ======================================================
-// プロフィール項目（左にアイコンと項目名、右に値）
+// プロフィール項目（左に丸いアイコン、右に項目名と値を上下に）
 // ======================================================
 class _ProfileRow extends StatelessWidget {
   final IconData icon;
@@ -955,10 +870,9 @@ class _ProfileRow extends StatelessWidget {
   final String value;
   final _MypageColors colors;
   final VoidCallback? onTap;
-  final bool showDivider;
 
   // 左のアイコンの色（ふだんは青）
-  final Color iconColor;
+  final Color? iconColor;
 
   // 右の値を出すか（「自由項目を足す」の行では出さない）
   final bool showValue;
@@ -969,8 +883,7 @@ class _ProfileRow extends StatelessWidget {
     required this.value,
     required this.colors,
     this.onTap,
-    this.showDivider = true,
-    this.iconColor = AppColors.primary,
+    this.iconColor,
     this.showValue = true,
   });
 
@@ -980,44 +893,54 @@ class _ProfileRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      child: Container(
-        height: 54,
-        decoration: showDivider
-            ? BoxDecoration(
-                border: Border(bottom: BorderSide(color: colors.divider)),
-              )
-            : null,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: iconColor),
-
-            const SizedBox(width: 10),
-
-            Text(
-              title,
-              style: TextStyle(fontSize: 14, color: colors.secondary),
+            SizedBox(
+              width: 28,
+              child: AppIcon(
+                icon,
+                size: 24,
+                color: iconColor ?? AppColors.primary,
+              ),
             ),
 
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
 
             Expanded(
-              child: Text(
-                !showValue ? "" : (isUnset ? "未設定" : value),
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  color: isUnset ? colors.muted : colors.text,
-                  fontWeight: isUnset ? FontWeight.normal : FontWeight.w600,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: showValue ? 12.5 : 15,
+                      color: colors.secondary,
+                    ),
+                  ),
+                  if (showValue)
+                    Text(
+                      isUnset ? "未設定" : value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: isUnset ? colors.muted : colors.text,
+                        fontWeight: isUnset
+                            ? FontWeight.normal
+                            : FontWeight.bold,
+                      ),
+                    ),
+                ],
               ),
             ),
 
             // 押して編集できるとき（自分のページ）だけ「>」を出す
             if (onTap != null) ...[
               const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, color: colors.muted, size: 22),
+              AppIcon(AppIcons.caretRight, color: colors.muted, size: 22),
             ],
           ],
         ),

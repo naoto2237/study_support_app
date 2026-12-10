@@ -4,11 +4,14 @@
 // 主なクラス: LinkScreen
 // 開き方: main.dart の MainNavigationScreen
 // ・3つの入口：ユーザー検索／Q&A／ルーム
+// ・その下に、Q&A の新しい質問（new_questions_section.dart）
 // ・上部：チャット・通知のアイコン
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/screens/link/new_questions_section.dart';
 import 'package:study_support_app/screens/link/user_search_screen.dart';
 import 'package:study_support_app/screens/link/qna_screen.dart';
 import 'package:study_support_app/screens/link/room/room_screen.dart';
@@ -19,47 +22,46 @@ import 'package:study_support_app/theme/app_colors.dart';
 class LinkScreen extends StatelessWidget {
   const LinkScreen({super.key});
 
+  void _open(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final bgColor = context.pal.page;
-    final appBarColor = isDark ? AppColors.primary : AppColors.primary;
-    final cardColor = context.pal.card;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final subtitleColor = isDark ? Colors.white70 : Colors.black54;
-    final borderColor = isDark ? Colors.grey.shade800 : AppColors.border;
-    final trailingColor = isDark ? Colors.white60 : Colors.grey;
+    final p = context.pal;
 
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: p.card,
 
       appBar: AppBar(
-        backgroundColor: appBarColor,
-
-        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: p.card,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        centerTitle: false,
 
         title: Text(
           'Link',
           style: TextStyle(
-            color: Colors.white,
+            color: p.text,
             fontSize: 19,
             fontWeight: FontWeight.bold,
           ),
         ),
 
-        centerTitle: false,
-
         actions: [
           Padding(
             padding: const EdgeInsets.only(left: 9),
             // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
-            child: ChatButton(badgeBorderColor: appBarColor),
+            child: ChatButton(color: p.text, badgeBorderColor: p.card),
           ),
 
           Padding(
             padding: const EdgeInsets.only(right: 7),
-            child: NotificationBellButton(badgeBorderColor: appBarColor),
+            child: NotificationBellButton(
+              color: p.text,
+              badgeBorderColor: p.card,
+            ),
           ),
         ],
       ),
@@ -67,166 +69,175 @@ class LinkScreen extends StatelessWidget {
       // スクロールできる作りにして、キーボードで縦が縮んだときも
       // はみ出し（黄色と黒の縞）が出ないようにする
       body: SingleChildScrollView(
-        // 見出しの文字の高さを、ホームの日付の高さにそろえる
-        padding: const EdgeInsets.fromLTRB(17, 11, 17, 24),
-
+        padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
         child: Column(
           children: [
-            // 上部メッセージ
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 0),
-              child: Column(
+            _buildSearchCard(context),
+            const SizedBox(height: 14),
+            // 左右の高さをそろえる（文字を大きくする設定でも）
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    "一緒に学ぶ仲間を見つけよう",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
+                  Expanded(
+                    child: _buildTile(
+                      context,
+                      icon: AppIcons.question,
+                      iconColor: AppColors.orange,
+                      title: 'Q&A',
+                      subtitle: '質問・回答で\n疑問を解決する',
+                      screen: QnaListScreen(),
                     ),
                   ),
-                  const SizedBox(height: 3.5),
-                  Text(
-                    "同じ目標を持つ仲間とつながって、学びをもっと楽しく",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: subtitleColor,
-                      height: 1.5,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _buildTile(
+                      context,
+                      icon: AppIcons.usersThree,
+                      iconColor: AppColors.green,
+                      title: 'ルーム',
+                      subtitle: '同じ目標の仲間と\n交流する',
+                      screen: const RoomScreen(),
                     ),
                   ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 16),
-
-            _buildMenuCard(
-              context,
-              icon: Icons.person_search_rounded,
-              title: 'ユーザー検索',
-              subtitle: '同じ目標を持つ学習仲間を探す',
-              screen: const UserSearchScreen(),
-              cardColor: cardColor,
-              textColor: textColor,
-              subtitleColor: subtitleColor,
-              borderColor: borderColor,
-              trailingColor: trailingColor,
-            ),
-
-            const SizedBox(height: 12),
-
-            _buildMenuCard(
-              context,
-              icon: Icons.forum_rounded,
-              title: 'Q&A',
-              iconColor: AppColors.orange,
-              subtitle: '質問・回答で疑問を解決する',
-              screen: QnaListScreen(),
-              cardColor: cardColor,
-              textColor: textColor,
-              subtitleColor: subtitleColor,
-              borderColor: borderColor,
-              trailingColor: trailingColor,
-            ),
-
-            const SizedBox(height: 12),
-
-            _buildMenuCard(
-              context,
-              icon: Icons.groups_rounded,
-              title: 'ルーム',
-              iconColor: AppColors.green,
-              subtitle: '同じ目標の仲間と交流する',
-              screen: const RoomScreen(),
-              cardColor: cardColor,
-              textColor: textColor,
-              subtitleColor: subtitleColor,
-              borderColor: borderColor,
-              trailingColor: trailingColor,
-            ),
+            const SizedBox(height: 18),
+            const NewQuestionsSection(),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMenuCard(
+  // ============================================================
+  // ユーザー検索（青いカード。カード全体を押せる）
+  // ============================================================
+  Widget _buildSearchCard(BuildContext context) {
+    return Material(
+      color: AppColors.primary,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(context, const UserSearchScreen()),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '一緒に学ぶ\n仲間を見つけよう',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 26,
+                  height: 1.35,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '同じ目標を持つ仲間とつながって、\n学びをもっと楽しく',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 20),
+              // 検索欄の形のボタン
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 15,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Row(
+                  children: [
+                    AppIcon(
+                      AppIcons.userFocus,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'ユーザー検索',
+                        style: TextStyle(
+                          color: AppColors.primaryDeep,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    AppIcon(
+                      AppIcons.arrowRight,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // Q&A・ルーム（うすい青の四角）
+  // ============================================================
+  Widget _buildTile(
     BuildContext context, {
     required IconData icon,
+    required Color iconColor,
     required String title,
     required String subtitle,
     required Widget screen,
-    required Color cardColor,
-    required Color textColor,
-    required Color subtitleColor,
-    required Color borderColor,
-    required Color trailingColor,
-    // アイコンの色（ふだんは青。Q&Aはオレンジ、ルームは緑）
-    Color iconColor = AppColors.primary,
   }) {
-    return Card(
-      color: cardColor,
-      elevation: 0,
-      // カードの外側の余白をなくし、画面の左右の余白（16）をほかの画面とそろえる
-      margin: EdgeInsets.zero,
+    final p = context.pal;
 
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: borderColor, width: 1),
-      ),
-
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-
-        // アイコンは、うすい色（アイコンと同じ色）の角丸の四角にのせる
-        // （ホームの「曜日ごとの目標を設定」やAIサポートの質問例と同じ形）
-        leading: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? iconColor.withValues(alpha: 0.18)
-                : iconColor.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, size: 26, color: iconColor),
-        ),
-
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-            color: textColor,
+    return Material(
+      color: p.primarySoft,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(context, screen),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 32,
+                child: AppIcon(icon, size: 30, color: iconColor),
+              ),
+              const SizedBox(height: 28),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: p.text,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  color: p.secondary,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ],
           ),
         ),
-
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            subtitle,
-            style: TextStyle(color: subtitleColor, fontSize: 13),
-          ),
-        ),
-
-        trailing: Icon(
-          Icons.chevron_right_rounded,
-          color: trailingColor,
-          size: 24,
-        ),
-
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => screen),
-          );
-        },
       ),
     );
   }

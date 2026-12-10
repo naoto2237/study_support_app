@@ -12,6 +12,7 @@
 //   失敗したときは、ダイアログの中に赤い文字で出す
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -177,7 +178,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
       backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
         child: Column(
@@ -200,9 +201,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
               radius: 34,
               backgroundColor: AppColors.primarySoft,
               backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-              child: icon.isEmpty
-                  ? const Icon(Icons.person, size: 38, color: AppColors.primary)
-                  : null,
+              child: icon.isEmpty ? NoPhotoMark(diameter: 68) : null,
             ),
 
             const SizedBox(height: 10),
@@ -237,7 +236,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
               Text(
                 widget.errorText,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Colors.redAccent),
+                style: TextStyle(fontSize: 13, color: AppColors.red),
               ),
             ],
 
@@ -249,14 +248,12 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
                 Expanded(
                   child: SizedBox(
                     height: 44,
-                    child: OutlinedButton(
+                    child: FilledButton(
                       onPressed: _sending ? null : () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: p.field,
                         foregroundColor: p.secondary,
-                        side: BorderSide(color: p.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                        shape: const StadiumBorder(),
                       ),
                       child: const Text(
                         'キャンセル',
@@ -278,9 +275,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
                         disabledBackgroundColor:
                             (widget.danger ? AppColors.red : AppColors.primary)
                                 .withValues(alpha: 0.6),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                        shape: const StadiumBorder(),
                       ),
                       child: _sending
                           ? const SizedBox(

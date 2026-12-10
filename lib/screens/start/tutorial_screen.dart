@@ -5,12 +5,15 @@
 // 開き方: 初回登録画面（onboarding_screen.dart）で「保存してはじめる」を押したあと
 //         設定画面（settings_screen.dart）の「使い方ガイド」
 // ・設定から開いたときは、最後まで見るか「閉じる」で、設定画面へ戻る
-// ・横にめくって、下のタブ（ホーム／AIサポート／Link／学習記録／マイページ）を順に紹介する
+// ・横にめくって、画面の見本（tutorial_samples.dart）を見せながら、
+//   下のタブ（ホーム／学習計画／Link／学習記録／マイページ）を順に紹介する
 // ・「スキップ」か最後の「はじめる」で、メイン画面へ進む
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/main.dart';
+import 'package:study_support_app/screens/start/tutorial_samples.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -26,13 +29,11 @@ class TutorialScreen extends StatefulWidget {
 
 // 1ページ分の中身
 class _TutorialPage {
-  final IconData icon;
   final String tabName;
   final String title;
   final List<String> points;
 
   const _TutorialPage({
-    required this.icon,
     required this.tabName,
     required this.title,
     required this.points,
@@ -41,56 +42,34 @@ class _TutorialPage {
 
 const _pages = [
   _TutorialPage(
-    icon: Icons.menu_book_rounded,
     tabName: "ようこそ",
     title: "勉強を、記録して、\nみんなと続けよう",
-    points: [
-      "勉強した時間をはかって、自動で記録します",
-      "AIに質問したり、友達と比べたりできます",
-      "画面の下のタブで、5つの画面を切りかえます",
-    ],
+    points: ["勉強時間をはかって自動で記録", "AIと計画づくり、友達との比較も", "下のタブで5つの画面を切りかえ"],
   ),
   _TutorialPage(
-    icon: Icons.home,
     tabName: "ホーム",
-    title: "タイマーで\n勉強時間をはかる",
-    points: [
-      "スタートを押すと、勉強時間をはかりはじめます",
-      "1日の目標時間を、曜日ごとに決められます",
-      "今日どれだけ進んだかが、ひと目でわかります",
-    ],
+    title: "タイマーで勉強時間をはかる",
+    points: ["「開始」で勉強時間をはかる", "目標時間は曜日ごとに決められる", "勉強するほど、街に灯りがともる"],
   ),
   _TutorialPage(
-    icon: Icons.auto_awesome,
-    tabName: "AIサポート",
-    title: "わからないことは\nAIに聞く",
-    points: ["勉強でわからないところを、AIに質問できます", "前の会話は、履歴からいつでも見返せます"],
+    tabName: "学習計画",
+    title: "試験までの計画を立てる",
+    points: ["試験の日を決めて、毎日のやることを管理", "AIに計画を作ってもらえる"],
   ),
   _TutorialPage(
-    icon: Icons.diversity_3,
     tabName: "Link",
-    title: "ほかの人と\nつながる",
-    points: [
-      "名前やユーザーIDで、ほかの人を探せます",
-      "Q&Aやルームで、ほかの人と交流できます",
-      "友達になると、チャットでやりとりできます",
-    ],
+    title: "ほかの人とつながる",
+    points: ["名前やユーザーIDで人を探せる", "Q&Aで質問、ルームで交流", "友達とはチャットもできる"],
   ),
   _TutorialPage(
-    icon: Icons.bar_chart,
     tabName: "学習記録",
-    title: "がんばりを\nグラフで見る",
-    points: ["週・月・年ごとに、勉強した時間をグラフで見られます", "全体の平均や友達と、勉強時間を比べられます"],
+    title: "がんばりをグラフで見る",
+    points: ["週・月・年ごとにグラフで見られる", "全体の平均や友達と比べられる"],
   ),
   _TutorialPage(
-    icon: Icons.person,
     tabName: "マイページ",
-    title: "自分のプロフィールと\n友達",
-    points: [
-      "プロフィールやアイコンを、あとから変えられます",
-      "友達の一覧や、自分の勉強の分析を見られます",
-      "ダークモードなどは、右上の設定から変えられます",
-    ],
+    title: "自分のプロフィールと友達",
+    points: ["名前やアイコンを変えられる", "見た人や応援の数がわかる", "ダークモードは右上の設定から"],
   ),
 ];
 
@@ -138,7 +117,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
       body: SafeArea(
         child: Column(
           children: [
@@ -231,6 +210,23 @@ class _TutorialScreenState extends State<TutorialScreen> {
     );
   }
 
+  // 1ページ目のアイコンの大きさ（見本の高さに収める）
+  double _iconSize(int index) => _sampleHeight(index) < 130 ? 80 : 130;
+
+  // 見本の高さ（小さい画面や、文字を大きくしている人は、説明が見えるように小さく）
+  double _sampleHeight(int index) {
+    final height = MediaQuery.sizeOf(context).height;
+    final bigText = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final small = height < 680 || bigText;
+
+    // 小さい画面で文字も大きいときは、説明が下の点にかくれないよう、もっと小さく
+    final tiny = height < 680 && bigText;
+
+    if (index == 0) return tiny ? 96 : (small ? 140 : height * 0.28);
+    if (tiny) return height * 0.2;
+    return small ? height * 0.29 : (height * 0.42).clamp(200, 400);
+  }
+
   // ============================================================
   // 1ページ分
   // ============================================================
@@ -238,99 +234,135 @@ class _TutorialScreenState extends State<TutorialScreen> {
   Widget _buildPage(_TutorialPage page, int index) {
     final p = context.pal;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-      child: Column(
-        children: [
-          const SizedBox(height: 12),
-
-          // 大きなアイコン（うすい青の丸）
-          Container(
-            width: 128,
-            height: 128,
-            decoration: BoxDecoration(
-              color: p.primarySoft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(page.icon, color: AppColors.primary, size: 64),
-          ),
-
-          const SizedBox(height: 24),
-
-          // タブの名前（最初のページ以外は「何番目のタブか」も出す）
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              border: Border.all(color: AppColors.primary),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              index == 0 ? page.tabName : "下のタブ「${page.tabName}」",
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          Text(
-            page.title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: p.text,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-              height: 1.4,
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          // できること（白いカードに並べる）
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            decoration: BoxDecoration(
-              color: p.card,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: p.border),
-            ),
-            child: Column(
-              children: [
-                for (var i = 0; i < page.points.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 1),
-                        child: Icon(
-                          Icons.check_circle_rounded,
-                          color: AppColors.primary,
-                          size: 19,
+    // 下のはしを少しぼかして、続きがあることがわかるようにする
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [Colors.white, Colors.white, Colors.transparent],
+        stops: [0, 1 - 28 / bounds.height.clamp(56, double.infinity), 1],
+      ).createShader(bounds),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(17, 4, 17, 28),
+        child: Column(
+          children: [
+            // 最初はアプリのアイコン、そのあとは、その画面の見本
+            SizedBox(
+              height: _sampleHeight(index),
+              child: index == 0
+                  ? Center(
+                      // 明るい画面でも背景にとけこまないように、青い影をつける
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            _iconSize(index) * 0.28,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.25),
+                              blurRadius: _iconSize(index) * 0.2,
+                              offset: Offset(0, _iconSize(index) * 0.06),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          page.points[i],
-                          style: TextStyle(
-                            color: p.text,
-                            fontSize: 14,
-                            height: 1.5,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            _iconSize(index) * 0.28,
+                          ),
+                          child: Image.asset(
+                            'assets/images/app_icon4.png',
+                            width: _iconSize(index),
+                            height: _iconSize(index),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ],
+                    )
+                  : TutorialSample(tab: index - 1),
             ),
-          ),
-        ],
+
+            const SizedBox(height: 18),
+
+            // タブの名前（最初のページ以外は「何番目のタブか」も出す）
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: p.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                index == 0 ? page.tabName : "下のタブ「${page.tabName}」",
+                style: TextStyle(
+                  color: p.primaryText,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // 文字を大きくしていても、変なところで改行しないように、
+            // 1行ずつのまま、入りきらない分だけ小さくする
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                page.title,
+                textAlign: TextAlign.center,
+                softWrap: false,
+                style: TextStyle(
+                  color: p.text,
+                  fontSize: index == 0 ? 23 : 20,
+                  fontWeight: FontWeight.bold,
+                  height: 1.4,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // できること（うすい面に並べる）
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+              decoration: BoxDecoration(
+                color: p.field,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < page.points.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(top: 1),
+                          child: AppIcon(
+                            AppIcons.checkCircleFill,
+                            color: AppColors.primary,
+                            size: 19,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            page.points[i],
+                            style: TextStyle(
+                              color: p.text,
+                              fontSize: 14,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

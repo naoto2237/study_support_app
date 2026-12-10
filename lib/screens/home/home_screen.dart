@@ -10,7 +10,10 @@
 // ・使うデータ: users, studyRecords, friend_requests, notifications
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:study_support_app/services/study_timer_remote.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'dart:async';
 import 'package:google_fonts/google_fonts.dart';
@@ -20,10 +23,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/home/weekday_goal_button.dart';
 import 'package:study_support_app/screens/notification/notification_bell.dart';
+import 'package:study_support_app/screens/home/home_backdrop.dart';
+import 'package:study_support_app/screens/home/home_city_sky.dart';
 import 'package:study_support_app/screens/home/stopwatch_widget.dart';
+import 'package:study_support_app/screens/home/wallpaper_sheet.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/screens/home/subject_picker.dart';
 import 'package:study_support_app/services/current_subject.dart';
+import 'package:study_support_app/services/home_wallpaper.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -68,6 +75,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _loadTodayStudyTime();
     _loadTodayGoal();
     _scheduleMidnightCheck();
+
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) HomeWallpaper.load(uid);
   }
 
   @override
@@ -148,11 +158,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final data = doc.data();
 
-    if (data == null) return;
+    final goaltime = data?['goaltime'] as Map<String, dynamic>?;
 
-    final goaltime = data['goaltime'] as Map<String, dynamic>?;
-
-    if (goaltime == null) return;
+    // 目標を決めていない人（前の人の目標を残さない）
+    if (goaltime == null) {
+      app.dailyTargetHours.value = 0;
+      return;
+    }
 
     const weekdayKeys = [
       'monday',
@@ -214,17 +226,63 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
 
       app.todayStudySeconds.value = savedSeconds;
+    } else if (!StudyTimerRemote.isRunning.value) {
+      // 今日の記録がない人（前の人の時間を残さない）
+      app.todayStudySeconds.value = 0;
     }
 
     // 学習記録の画面に、今日の時間が正しい値になったことを知らせる
     app.todayStudyLoaded.value = true;
   }
 
+  // ==============================================================
+  // 画面に収まらないときは、その分だけ街の景色を低くする
+  // （それでも収まらない小さい画面では、スクロールする）
+  // ==============================================================
+  double _cityHeight = HomeCitySky.maxCityHeight;
+
+  // 画面の大きさと文字の大きさ（変わったら、街の高さを決めなおす）
+  Size? _screenSize;
+  double? _textScale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final size = MediaQuery.sizeOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(10);
+    if (size == _screenSize && textScale == _textScale) return;
+
+    _screenSize = size;
+    _textScale = textScale;
+    _cityHeight = HomeCitySky.maxCityHeight;
+  }
+
+  bool _fitCity(ScrollMetricsNotification notification) {
+    final over = notification.metrics.maxScrollExtent;
+
+    // 中のタイマー（横にめくる）は数えない
+    if (notification.depth != 0 || over <= 0) return false;
+
+    // ほかのタブでキーボードが出て、画面が縮んでいるだけのとき
+    if (View.of(context).viewInsets.bottom > 0) return false;
+
+    final height = (_cityHeight - over).clamp(
+      HomeCitySky.minCityHeight,
+      HomeCitySky.maxCityHeight,
+    );
+    if (height != _cityHeight) {
+      setState(() => _cityHeight = height);
+    }
+
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bgColor = context.pal.page;
+    final bgColor = context.pal.card;
 
     final cardColor = context.pal.card;
 
@@ -236,173 +294,175 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final borderColor = divColor2;
 
-    const accentColor = AppColors.primary;
+    final accentColor = AppColors.primary;
 
     return Scaffold(
       backgroundColor: bgColor,
 
-      // ==========================================================
-      // AppBar
-      // ==========================================================
-      appBar: AppBar(
-        centerTitle: false,
-        backgroundColor: AppColors.primary,
-
-        title: const Text(
-          "ホーム",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-          ),
+      // 上の帯（AppBar）は置かず、青い背景を画面のいちばん上まで広げる
+      // （時計などの文字は白）
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
         ),
-
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(left: 9),
-            // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
-            child: const ChatButton(badgeBorderColor: AppColors.primary),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: NotificationBellButton(badgeBorderColor: AppColors.primary),
-          ),
-        ],
-
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-
-      // ==========================================================
-      // Body
-      // ==========================================================
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(17, 14, 17, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ====================================================
-              // 日付
-              // ====================================================
-              Padding(
-                padding: const EdgeInsets.only(left: 3),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_today_rounded,
-                      color: AppColors.primary,
-                      size: 18,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _fitCity,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ====================================================
+                // 青い背景：日付・教科・タイマー
+                // ====================================================
+                HomeBackdrop(
+                  cityHeight: _cityHeight,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      17,
+                      // アイコンの高さを、ほかの画面の上の帯とそろえる
+                      MediaQuery.paddingOf(context).top + 4,
+                      17,
+                      14,
                     ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 右はしから7の位置（ほかの画面のアイコンと同じ）
+                        Transform.translate(
+                          offset: const Offset(10, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Transform.translate(
+                                  offset: const Offset(-10, 0),
+                                  child: Text(
+                                    getToday().split('年').last,
+                                    style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '壁紙',
+                                onPressed: () => showWallpaperSheet(context),
+                                icon: const AppIcon(
+                                  AppIcons.image,
+                                  size: 25,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              ChatButton(badgeBorderColor: AppColors.primary),
+                              NotificationBellButton(
+                                badgeBorderColor: AppColors.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        // 今から勉強する教科（タイマーの時間を、この教科の時間としても記録する）
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: SubjectPicker(onSky: true),
+                        ),
+                        const SizedBox(height: 10),
+                        StopwatchWidget(
+                          onSaveStudyTime: saveStudyTime,
 
-                    const SizedBox(width: 6),
+                          // タイマー動作中の画面表示だけ更新
+                          // （0時をまたいだときは、0時より後の分だけを今日に数える）
+                          onTick: (sessionTime) {
+                            _checkDayChange();
 
-                    Text(
-                      getToday(),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : Colors.black87,
-                      ),
+                            app.todayStudySeconds.value =
+                                todayTotal.inSeconds +
+                                _todayPartOf(sessionTime).inSeconds;
+                          },
+
+                          // 停止・リセットして保存したあと
+                          // （今日の分は saveStudyTime で todayTotal に足してある）
+                          onStop: (sessionTime) {
+                            setState(() {});
+
+                            app.todayStudySeconds.value = todayTotal.inSeconds;
+                          },
+                        ),
+                      ],
                     ),
-
-                    const Spacer(),
-
-                    // 今から勉強する教科（タイマーの時間を、この教科の時間としても記録する）
-                    const SubjectPicker(),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // ====================================================
-              // タイマー
-              // ====================================================
-              Align(
-                alignment: Alignment.center,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: StopwatchWidget(
-                    onSaveStudyTime: saveStudyTime,
-
-                    // タイマー動作中の画面表示だけ更新
-                    // （0時をまたいだときは、0時より後の分だけを今日に数える）
-                    onTick: (sessionTime) {
-                      _checkDayChange();
-
-                      app.todayStudySeconds.value =
-                          todayTotal.inSeconds +
-                          _todayPartOf(sessionTime).inSeconds;
-                    },
-
-                    // 停止・リセットして保存したあと
-                    // （今日の分は saveStudyTime で todayTotal に足してある）
-                    onStop: (sessionTime) {
-                      setState(() {});
-
-                      app.todayStudySeconds.value = todayTotal.inSeconds;
-                    },
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 14),
+                // 今日の学習時間と目標
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(17, 20, 17, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // ====================================================
+                      // 今日の目標
+                      // ====================================================
+                      ListenableBuilder(
+                        listenable: Listenable.merge([
+                          app.dailyTargetHours,
+                          HomeWallpaper.path,
+                        ]),
 
-              // ====================================================
-              // 今日の目標
-              // ====================================================
-              ValueListenableBuilder<double>(
-                valueListenable: app.dailyTargetHours,
+                        builder: (context, child) {
+                          final targetHoursValue = app.dailyTargetHours.value;
+                          final goalTime = Duration(
+                            hours: targetHoursValue.floor(),
+                            minutes:
+                                ((targetHoursValue - targetHoursValue.floor()) *
+                                        60)
+                                    .round(),
+                          );
 
-                builder: (context, targetHoursValue, child) {
-                  final goalTime = Duration(
-                    hours: targetHoursValue.floor(),
-                    minutes:
-                        ((targetHoursValue - targetHoursValue.floor()) * 60)
-                            .round(),
-                  );
+                          // ------------------------------------------------
+                          // 今日の学習時間をリアルタイム監視
+                          // ------------------------------------------------
+                          return ValueListenableBuilder<int>(
+                            valueListenable: app.todayStudySeconds,
 
-                  // ------------------------------------------------
-                  // 今日の学習時間をリアルタイム監視
-                  // ------------------------------------------------
-                  return ValueListenableBuilder<int>(
-                    valueListenable: app.todayStudySeconds,
+                            builder: (context, studySeconds, child) {
+                              final studyTime = Duration(seconds: studySeconds);
 
-                    builder: (context, studySeconds, child) {
-                      final studyTime = Duration(seconds: studySeconds);
+                              // 達成率
+                              final progress = goalTime.inSeconds > 0
+                                  ? studySeconds / goalTime.inSeconds
+                                  : 0.0;
 
-                      // 達成率
-                      final progress = goalTime.inSeconds > 0
-                          ? studySeconds / goalTime.inSeconds
-                          : 0.0;
+                              // 残り時間
+                              final hasGoal = goalTime.inSeconds > 0;
 
-                      // 残り時間
-                      final hasGoal = goalTime.inSeconds > 0;
+                              final remainingTime = goalTime - studyTime;
 
-                      final remainingTime = goalTime - studyTime;
+                              return _buildGoalCard(
+                                goalTime: goalTime,
+                                studyTime: studyTime,
+                                progress: progress,
+                                hasGoal: hasGoal,
+                                remainingTime: remainingTime,
+                                isDark: isDark,
+                                cardColor: cardColor,
+                                textColor: textColor,
+                                subTextColor: subTextColor,
+                                borderColor: borderColor,
+                                accentColor: accentColor,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 20),
 
-                      return _buildGoalCard(
-                        goalTime: goalTime,
-                        studyTime: studyTime,
-                        progress: progress,
-                        hasGoal: hasGoal,
-                        remainingTime: remainingTime,
-                        isDark: isDark,
-                        cardColor: cardColor,
-                        textColor: textColor,
-                        subTextColor: subTextColor,
-                        borderColor: borderColor,
-                        accentColor: accentColor,
-                      );
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 14),
-
-              const WeekdayGoalButton(),
-            ],
+                      const WeekdayGoalButton(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -425,12 +485,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required Color borderColor,
     required Color accentColor,
   }) {
-    final achieved = hasGoal && remainingTime.isNegative;
-    final ringColor = accentColor;
-    final tileColor = isDark
-        ? const Color(0xFF2D2D2D)
-        : const Color(0xFFF3F7FC);
-
+    final achieved = hasGoal && remainingTime <= Duration.zero;
     final goalText = goalTime.inHours == 0
         ? "${goalTime.inMinutes}分"
         : "${goalTime.inHours}時間${goalTime.inMinutes % 60}分";
@@ -438,240 +493,148 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // 1時間未満は秒まで（「30分45秒」）、1時間以上は秒を出さない（「2時間30分」）
     final studyText = formatStudyTime(studyTime.inSeconds);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              // ------------------------------------------------
-              // 達成率の円
-              // ------------------------------------------------
-              SizedBox(
-                width: 88,
-                height: 88,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CircularProgressIndicator(
-                      value: progress.clamp(0.0, 1.0),
-                      strokeWidth: 8,
-                      strokeCap: StrokeCap.round,
-                      color: ringColor,
-                      backgroundColor: isDark
-                          ? Colors.grey.shade800
-                          : AppColors.primaryTrack,
+    final hasPhoto = HomeWallpaper.path.value != null;
+
+    final status = !hasGoal
+        ? (hasPhoto ? "目標を決めると、写真で進み具合がわかります" : "目標を決めると、街の灯りで進み具合がわかります")
+        : achieved
+        ? (hasPhoto ? "写真が完成しました" : "街の灯りが全部つきました")
+        : studyTime.inSeconds == 0
+        ? (hasPhoto ? "勉強した分だけ、写真が見えてきます" : "勉強した分だけ、街に灯りがともります")
+        : "目標まで残り ${formatRemainingTime(remainingTime.inSeconds)}";
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            // 今日の学習時間（いちばん大きく）
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "今日の学習時間",
+                    style: TextStyle(fontSize: 13, color: subTextColor),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(
+                      TextSpan(
+                        children: _buildTimeSpans(
+                          studyText,
+                          textColor,
+                          numberSize: 38,
+                          unitSize: 15,
+                        ),
+                      ),
                     ),
-                    // 文字が大きい設定でも円からはみ出さないよう、入りきらないときだけ縮める
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            // 今日の目標
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  "今日の目標",
+                  style: TextStyle(fontSize: 13, color: subTextColor),
+                ),
+                const SizedBox(height: 4),
+                hasGoal
+                    ? Text.rich(
+                        TextSpan(
+                          children: _buildTimeSpans(goalText, textColor),
+                        ),
+                      )
+                    : Text(
+                        "未設定",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                        ),
+                      ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        // 達成率の線
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: progress.clamp(0.0, 1.0),
+            minHeight: 8,
+            color: accentColor,
+            backgroundColor: isDark
+                ? Colors.grey.shade800
+                : AppColors.primaryTrack,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            if (achieved) ...[
+              AppIcon(
+                AppIcons.checkCircleFill,
+                color: AppColors.primary,
+                size: 24,
+              ),
+              const SizedBox(width: 8),
+            ],
+            // 達成の前と後で高さを変えない（変わると、上の景色や写真が動くため）
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: achieved
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              "${(progress * 100).toStringAsFixed(0)}%",
-                              style: GoogleFonts.roboto(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: textColor,
+                              "今日の目標を達成",
+                              style: TextStyle(
+                                fontSize: 18,
+                                color: context.pal.primaryText,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                             Text(
-                              "達成率",
+                              status,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 13,
                                 color: subTextColor,
                               ),
                             ),
                           ],
+                        )
+                      : Text(
+                          status,
+                          style: TextStyle(fontSize: 13, color: subTextColor),
                         ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
-
-              const SizedBox(width: 16),
-
-              // ------------------------------------------------
-              // 目標時間
-              // ------------------------------------------------
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.flag_rounded,
-                          size: 17,
-                          color: AppColors.red,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          "今日の目標",
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: subTextColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    !hasGoal
-                        ? Text(
-                            "未設定",
-                            style: TextStyle(
-                              color: textColor,
-                              // 漢字は数字より大きく見えるので、数字と見た目の高さがそろう 18 にする
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          )
-                        : Text.rich(
-                            TextSpan(
-                              children: _buildTimeSpans(
-                                goalText,
-                                accentColor,
-                                numberSize: 26,
-                                unitSize: 14,
-                              ),
-                            ),
-                          ),
-                    const SizedBox(height: 6),
-                    Text(
-                      !hasGoal
-                          ? "下のボタンから設定できます"
-                          : achieved
-                          ? "今日の目標を達成しました"
-                          : "一歩ずつ積み上げよう",
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: achieved ? accentColor : subTextColor,
-                        fontWeight: achieved ? FontWeight.w700 : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-
-          // ------------------------------------------------
-          // 今日の学習時間 ／ 目標まで残り
-          // ------------------------------------------------
-          // IntrinsicHeight で、2つのタイルの高さを中身に合わせてそろえる
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _buildStatTile(
-                    icon: Icons.timer_outlined,
-                    label: "今日の学習時間",
-                    value: Text.rich(
-                      TextSpan(children: _buildTimeSpans(studyText, textColor)),
-                    ),
-                    tileColor: tileColor,
-                    iconColor: accentColor,
-                    subTextColor: subTextColor,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _buildStatTile(
-                    icon: Icons.hourglass_empty_rounded,
-                    label: "目標まで残り",
-                    // 目標を決めていないときは「--」
-                    value: !hasGoal
-                        ? Text(
-                            "--",
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: textColor,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          )
-                        : remainingTime.isNegative
-                        ? Text(
-                            "達成済み！",
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: accentColor,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          )
-                        : Text.rich(
-                            TextSpan(
-                              children: _buildTimeSpans(
-                                formatRemainingTime(remainingTime.inSeconds),
-                                textColor,
-                              ),
-                            ),
-                          ),
-                    tileColor: tileColor,
-                    iconColor: AppColors.green,
-                    subTextColor: subTextColor,
-                  ),
-                ),
-              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatTile({
-    required IconData icon,
-    required String label,
-    required Widget value,
-    required Color tileColor,
-    required Color iconColor,
-    required Color subTextColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: tileColor,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 17, color: iconColor),
-              const SizedBox(width: 5),
-              Flexible(
-                // 文字が大きい設定でも1行に収まるよう、入りきらないときだけ縮める
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    label,
-                    style: TextStyle(fontSize: 13, color: subTextColor),
-                  ),
+            if (hasGoal)
+              Text(
+                // 切り捨てる（四捨五入だと、達成していないのに 100% になる）
+                "${(progress * 100).floor()}%",
+                style: GoogleFonts.outfit(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: textColor,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          value,
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -694,10 +657,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         spans.add(
           TextSpan(
             text: number,
-            style: GoogleFonts.roboto(
+            style: GoogleFonts.outfit(
               color: color,
               fontSize: numberSize,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w600,
             ),
           ),
         );
@@ -709,7 +672,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: TextStyle(
               color: color,
               fontSize: unitSize,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w600,
             ),
           ),
         );
@@ -721,10 +684,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return [
       TextSpan(
         text: value,
-        style: GoogleFonts.roboto(
+        style: GoogleFonts.outfit(
           color: color,
           fontSize: numberSize,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w600,
         ),
       ),
     ];
@@ -834,7 +797,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }, SetOptions(merge: true));
     });
 
-    await batch.commit();
+    // 終わるのを待たない。通信がないときは、つながるまで待ち続けてしまい、
+    // タイマーの「計測中」の印が消えずに、同じ時間を二重に数えるため。
+    // （書き込みはスマホの中に残り、つながったときに自動で送られる）
+    unawaited(
+      batch.commit().catchError((Object e) {
+        debugPrint('学習時間の保存に失敗しました: $e');
+      }),
+    );
 
     // ------------------------------------------------------------
     // 今日の分だけ、停止済みの学習時間に足す

@@ -10,6 +10,7 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/screens/mypage/profile_activity.dart';
@@ -24,7 +25,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.page,
+      backgroundColor: context.pal.card,
 
       appBar: AppBar(
         // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
@@ -34,7 +35,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
         elevation: 0,
 
         leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: context.pal.text),
+          icon: AppIcon(AppIcons.arrowLeft, color: context.pal.text),
           onPressed: () {
             Navigator.pop(context);
           },
@@ -51,7 +52,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
       ),
 
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: EdgeInsets.fromLTRB(17, 4, 17, 32),
         children: [
           // ------------------------------------------
           // プロフィールを見た人
@@ -79,8 +80,9 @@ class ProfileAnalysisScreen extends StatelessWidget {
               }
 
               return _StatCard(
-                icon: Icons.visibility_outlined,
+                icon: AppIcons.eye,
                 title: 'プロフィールを見た人',
+                blue: true,
                 total: docs.length,
                 week: week,
                 month: month,
@@ -92,7 +94,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
             },
           ),
 
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
 
           // ------------------------------------------
           // 応援された数
@@ -122,7 +124,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
               }
 
               return _StatCard(
-                icon: Icons.favorite_border_rounded,
+                icon: AppIcons.heart,
                 title: '応援された数',
                 iconColor: AppColors.red,
                 total: docs.length,
@@ -136,7 +138,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
             },
           ),
 
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
 
           // ------------------------------------------
           // 友達
@@ -149,7 +151,7 @@ class ProfileAnalysisScreen extends StatelessWidget {
                 .snapshots(),
             builder: (context, snapshot) {
               return _StatCard(
-                icon: Icons.people_outline_rounded,
+                icon: AppIcons.users,
                 title: '友達',
                 iconColor: AppColors.green,
                 total: snapshot.data?.docs.length ?? 0,
@@ -182,7 +184,10 @@ class _StatCard extends StatelessWidget {
   final bool hasError;
 
   // 見出しのアイコンの色（ふだんは青。数字の色は変えない）
-  final Color iconColor;
+  final Color? iconColor;
+
+  // 青いカードにするか（いちばん上の1枚だけ）
+  final bool blue;
 
   const _StatCard({
     required this.icon,
@@ -194,20 +199,22 @@ class _StatCard extends StatelessWidget {
     this.note,
     this.isLoading = false,
     this.hasError = false,
-    this.iconColor = AppColors.primary,
+    this.iconColor,
+    this.blue = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final text = blue ? Colors.white : p.text;
+    final sub = blue ? Colors.white : p.secondary;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 18),
       decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.border),
+        color: blue ? AppColors.primary : p.field,
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,68 +222,70 @@ class _StatCard extends StatelessWidget {
           // 見出し
           Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
+              SizedBox(
+                width: 26,
+                child: AppIcon(
+                  icon,
+                  size: 22,
+                  color: iconColor ?? AppColors.primary,
                 ),
-                child: Icon(icon, size: 18, color: iconColor),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Text(
                 title,
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
-                  color: p.text,
+                  color: text,
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 12),
+          SizedBox(height: 14),
 
           if (hasError)
-            Text(
-              '読み込めませんでした',
-              style: TextStyle(fontSize: 14, color: p.secondary),
-            )
+            Text('読み込めませんでした', style: TextStyle(fontSize: 14, color: sub))
           else ...[
             // 合計
             _Number(
               value: isLoading ? '-' : '$total',
               unit: unit,
-              size: 30,
-              color: p.text,
-              unitColor: p.secondary,
+              size: 40,
+              color: text,
+              unitColor: sub,
             ),
 
             // 今週・今月
             if (week != null && month != null) ...[
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: p.field,
-                  borderRadius: BorderRadius.circular(12),
+                  color: blue ? AppColors.primaryDeep : p.card,
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: _PeriodItem(
                         label: '今週',
-                        color: AppColors.primary,
+                        color: blue ? Colors.white : AppColors.primary,
+                        subColor: sub,
                         value: isLoading ? '-' : '$week',
                         unit: unit,
                       ),
                     ),
-                    Container(width: 1, height: 28, color: p.divider),
+                    Container(
+                      width: 1,
+                      height: 28,
+                      color: blue ? Colors.white24 : p.divider,
+                    ),
                     Expanded(
                       child: _PeriodItem(
                         label: '今月',
-                        color: AppColors.primary,
+                        color: blue ? Colors.white : AppColors.primary,
+                        subColor: sub,
                         value: isLoading ? '-' : '$month',
                         unit: unit,
                       ),
@@ -288,8 +297,14 @@ class _StatCard extends StatelessWidget {
           ],
 
           if (note != null) ...[
-            const SizedBox(height: 10),
-            Text(note!, style: TextStyle(fontSize: 12, color: p.muted)),
+            SizedBox(height: 10),
+            Text(
+              note!,
+              style: TextStyle(
+                fontSize: 12,
+                color: blue ? Colors.white : p.secondary,
+              ),
+            ),
           ],
         ],
       ),
@@ -301,29 +316,29 @@ class _PeriodItem extends StatelessWidget {
   final String label;
   final String value;
   final String unit;
-  final Color color;
+  final Color? color;
+  final Color subColor;
 
   const _PeriodItem({
+    required this.subColor,
     required this.label,
     required this.value,
     required this.unit,
-    this.color = AppColors.primary,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-
     return Column(
       children: [
-        Text(label, style: TextStyle(fontSize: 12.5, color: p.secondary)),
+        Text(label, style: TextStyle(fontSize: 12.5, color: subColor)),
         const SizedBox(height: 2),
         _Number(
           value: value,
           unit: unit,
           size: 19,
-          color: color,
-          unitColor: p.secondary,
+          color: color ?? AppColors.primary,
+          unitColor: subColor,
         ),
       ],
     );
@@ -355,9 +370,9 @@ class _Number extends StatelessWidget {
       children: [
         Text(
           value,
-          style: GoogleFonts.roboto(
+          style: GoogleFonts.outfit(
             fontSize: size,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w600,
             color: color,
           ),
         ),
@@ -365,7 +380,7 @@ class _Number extends StatelessWidget {
         Text(
           unit,
           style: TextStyle(
-            fontSize: size * 0.5,
+            fontSize: size * 0.42,
             fontWeight: FontWeight.bold,
             color: unitColor,
           ),

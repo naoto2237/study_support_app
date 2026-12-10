@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
@@ -66,7 +67,9 @@ class PublicRoomCard extends StatelessWidget {
           .collection("rooms")
           .doc(roomId);
 
-      final roomSnapshot = await roomRef.get();
+      final roomSnapshot = await roomRef.get().timeout(
+        const Duration(seconds: 15),
+      );
 
       if (!roomSnapshot.exists) {
         throw Exception("このルームは存在しません");
@@ -92,10 +95,14 @@ class PublicRoomCard extends StatelessWidget {
       // （入るたびに入れると、参加した時刻が今に変わり、
       //   ルームの「最近のできごと」に「参加しました」が何度も出てしまう）
       final memberRef = roomRef.collection("members").doc(user.uid);
-      final memberSnapshot = await memberRef.get();
+      final memberSnapshot = await memberRef.get().timeout(
+        const Duration(seconds: 15),
+      );
 
       if (!memberSnapshot.exists) {
-        await memberRef.set({"joinedAt": FieldValue.serverTimestamp()});
+        await saveOrQueue(
+          memberRef.set({"joinedAt": FieldValue.serverTimestamp()}),
+        );
       }
 
       // -------------------------------------------------------
@@ -176,7 +183,7 @@ class PublicRoomCard extends StatelessWidget {
           backgroundColor: p.card,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(24),
           ),
           title: Text(
             "ルームに入る",
@@ -197,10 +204,10 @@ class PublicRoomCard extends StatelessWidget {
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text(
+              child: Text(
                 "入る",
                 style: TextStyle(
-                  color: AppColors.primary,
+                  color: AppColors.primaryInk,
                   fontWeight: FontWeight.bold,
                 ),
               ),

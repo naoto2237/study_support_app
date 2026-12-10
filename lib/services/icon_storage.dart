@@ -43,17 +43,19 @@ class IconStorage {
     final fileName = "${user.uid}_${DateTime.now().millisecondsSinceEpoch}.png";
 
     // ① Worker から、アップロードしてよい合図（JWT）をもらう
-    final authResponse = await http.post(
-      Uri.parse(_workerUrl),
-      headers: await _headers(user),
-      body: jsonEncode({
-        "uploadPayload": {
-          "fileName": fileName,
-          "folder": _folder,
-          "useUniqueFileName": "false",
-        },
-      }),
-    );
+    final authResponse = await http
+        .post(
+          Uri.parse(_workerUrl),
+          headers: await _headers(user),
+          body: jsonEncode({
+            "uploadPayload": {
+              "fileName": fileName,
+              "folder": _folder,
+              "useUniqueFileName": "false",
+            },
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
 
     if (authResponse.statusCode != 200) {
       throw Exception("ImageKit認証情報の取得に失敗しました: ${authResponse.statusCode}");
@@ -73,8 +75,10 @@ class IconStorage {
       ..fields["folder"] = _folder
       ..fields["useUniqueFileName"] = "false";
 
-    final response = await request.send();
-    final responseBody = await response.stream.bytesToString();
+    final response = await request.send().timeout(const Duration(seconds: 40));
+    final responseBody = await response.stream.bytesToString().timeout(
+      const Duration(seconds: 20),
+    );
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(

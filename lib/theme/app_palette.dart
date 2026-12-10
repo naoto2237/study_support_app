@@ -5,7 +5,7 @@
 // 使い方: final p = AppPalette.of(context);  →  p.card, p.text など
 // ・画面の背景（page）の上に、白いカード（card）を並べる作りの色
 // ・暗い画面では、背景は黒に近い色、カードは少し明るい灰色になる
-// ・青（AppColors.primary）など、明るさで変わらない色は app_colors.dart を使う
+// ・メインの色（AppColors.primary）など、明るさで変わらない色は app_colors.dart を使う
 // ======================================================================
 
 import 'package:flutter/material.dart';
@@ -35,6 +35,9 @@ class AppPalette {
   // うすい青の面（アイコンの丸・選んでいる行など）
   final Color primarySoft;
 
+  // うすい青の面にのせる文字（明るい画面では濃い青、暗い画面では明るい青）
+  final Color primaryText;
+
   const AppPalette._({
     required this.isDark,
     required this.page,
@@ -46,32 +49,36 @@ class AppPalette {
     required this.border,
     required this.divider,
     required this.primarySoft,
+    required this.primaryText,
   });
 
-  static const AppPalette light = AppPalette._(
+  // メインの色を変えられるので、そのつど作る
+  static AppPalette get light => AppPalette._(
     isDark: false,
     page: AppColors.background,
     card: Colors.white,
     field: AppColors.background,
     text: Colors.black87,
     secondary: Colors.black54,
-    muted: Colors.black38,
+    muted: Colors.black54,
     border: AppColors.border,
     divider: AppColors.divider,
     primarySoft: AppColors.primarySoft,
+    primaryText: AppColors.primaryDeep,
   );
 
-  static const AppPalette dark = AppPalette._(
+  static AppPalette get dark => AppPalette._(
     isDark: true,
     page: Color(0xFF121212),
     card: Color(0xFF1E1E1E),
     field: Color(0xFF2A2A2A),
     text: Colors.white,
     secondary: Colors.white70,
-    muted: Colors.white38,
+    muted: Colors.white60,
     border: Colors.white12,
     divider: Colors.white12,
-    primarySoft: Color(0x2E2C86D4),
+    primarySoft: AppColors.tint(const Color(0x2E2C86D4)),
+    primaryText: AppColors.tint(const Color(0xFF8CC4F2)),
   );
 
   static AppPalette of(BuildContext context) {

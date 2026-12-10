@@ -7,8 +7,10 @@
 // ・画面のまん中より少し上に出す（下にキーボードが出ても隠れにくい）
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 
 class EmptyMessage extends StatelessWidget {
   final IconData icon;
@@ -26,8 +28,6 @@ class EmptyMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Align(
       alignment: const Alignment(0, -0.4),
       child: Padding(
@@ -36,15 +36,13 @@ class EmptyMessage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 60,
-              height: 60,
+              width: 64,
+              height: 64,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isDark
-                    ? AppColors.primary.withValues(alpha: 0.18)
-                    : AppColors.primarySoft,
+                border: Border.all(color: AppColors.primary, width: 2),
               ),
-              child: Icon(icon, color: AppColors.primary, size: 28),
+              child: AppIcon(icon, size: 30, color: AppColors.primary),
             ),
             const SizedBox(height: 12),
             Text(
@@ -54,7 +52,7 @@ class EmptyMessage extends StatelessWidget {
                 fontSize: 14,
                 height: 1.5,
                 fontWeight: FontWeight.w500,
-                color: isDark ? Colors.white70 : Colors.black54,
+                color: context.pal.secondary,
               ),
             ),
             if (subText != null) ...[
@@ -65,7 +63,7 @@ class EmptyMessage extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12.5,
                   height: 1.5,
-                  color: isDark ? Colors.white54 : Colors.black38,
+                  color: context.pal.muted,
                 ),
               ),
             ],

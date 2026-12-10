@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/option_picker.dart';
@@ -31,14 +32,12 @@ class ProfileEditFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Divider(height: 1, thickness: 1, color: context.pal.border),
-
-        const SizedBox(height: 18),
+        const SizedBox(height: 6),
 
         Text(
           "プロフィール",
           style: TextStyle(
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.bold,
             color: context.pal.text,
           ),
@@ -90,8 +89,7 @@ class _SelectField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(fontSize: 13, color: p.secondary)),
-          const SizedBox(height: 8),
+          AppFieldLabel(title),
           OptionField(
             // えらびなおしたら、新しい値で描き直す
             key: ValueKey('$title/$value'),
@@ -101,7 +99,6 @@ class _SelectField extends StatelessWidget {
             onChanged: onChanged,
             // ほかの入力欄（名前・ユーザーID）と同じく、枠なしで角を丸く
             bordered: false,
-            radius: 16,
           ),
           if (isOld)
             Padding(

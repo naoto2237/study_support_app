@@ -11,8 +11,13 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
+import 'package:study_support_app/main.dart' show MainNavigationScreen;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/data/user_id.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/start/tutorial_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -28,7 +33,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const Color _blue = AppColors.primary;
+  static Color get _blue => AppColors.primary;
 
   final _formKey = GlobalKey<FormState>();
 
@@ -72,11 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   // 入れたユーザーIDを、保存する形（@から始まる）にそろえる
-  String get _userId {
-    final text = userIdController.text.trim();
-    if (text.isEmpty) return '';
-    return text.startsWith('@') ? text : '@$text';
-  }
+  String get _userId => normalizeUserId(userIdController.text);
 
   // ======================================================
   // 保存してはじめる
@@ -110,11 +111,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       final userId = _userId;
 
       // ユーザーIDが、ほかの人と同じでないか
-      final existingUser = await FirebaseFirestore.instance
-          .collection("users")
-          .where("userId", isEqualTo: userId)
-          .limit(1)
-          .get();
+      final users = FirebaseFirestore.instance.collection("users");
+      final uid = user.uid;
+
+      // もう登録してある人は、前の情報を上書きせずに、そのまま始める
+      if ((await serverOnly(users.doc(uid).get)).exists) {
+        if (!mounted) return;
+
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+          (_) => false,
+        );
+        return;
+      }
+
+      final existingUser = await serverOnly(
+        users.where("userId", isEqualTo: userId).limit(1).get,
+      );
 
       if (existingUser.docs.isNotEmpty) {
         if (!mounted) return;
@@ -123,13 +136,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         return;
       }
 
-      await FirebaseFirestore.instance.collection("users").doc(user.uid).set({
-        "name": nameController.text.trim(),
-        "grade": _grade,
-        "goal": _goal,
-        "userId": userId,
-        "createdAt": FieldValue.serverTimestamp(),
-      });
+      await saveOrQueue(
+        users.doc(uid).set({
+          "name": nameController.text.trim(),
+          "grade": _grade,
+          "goal": _goal,
+          "userId": userId,
+          "createdAt": FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true)),
+      );
 
       if (!mounted) return;
 
@@ -159,15 +174,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
       // 左上の「←」で、はじめの画面（ゲストか Google か）に戻れる
       appBar: Navigator.of(context).canPop()
           ? AppBar(
-              backgroundColor: p.page,
+              backgroundColor: p.card,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               leading: IconButton(
-                icon: Icon(Icons.arrow_back, color: p.text),
+                icon: AppIcon(AppIcons.arrowLeft, color: p.text),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             )
@@ -177,12 +192,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           // 入力欄の外を押したら、キーボードを閉じる
           onTap: () => FocusScope.of(context).unfocus(),
           behavior: HitTestBehavior.translucent,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               // パソコンの広い画面でも、横に広がりすぎないようにする
               constraints: const BoxConstraints(maxWidth: 520),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                padding: EdgeInsets.fromLTRB(
+                  17,
+                  Navigator.of(context).canPop() ? 4 : 28,
+                  17,
+                  24,
+                ),
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -197,13 +218,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const SizedBox(height: 16),
                       ],
 
-                      _buildFormCard(p),
+                      _buildForm(p),
 
                       const SizedBox(height: 8),
 
                       Text(
                         "※ あとから、マイページでいつでも変えられます",
-                        textAlign: TextAlign.center,
                         style: TextStyle(color: p.secondary, fontSize: 12),
                       ),
 
@@ -215,7 +235,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Text(
                             _errorText!,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               height: 1.5,
                               color: AppColors.red,
@@ -239,31 +259,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // 上の「ようこそ」
   Widget _buildWelcome(AppPalette p) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: const BoxDecoration(
-            color: AppColors.primarySoft,
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.person_rounded, color: _blue, size: 36),
-        ),
-        const SizedBox(height: 14),
         Text(
           "プロフィールを入力",
-          textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w900,
+            fontSize: 26,
+            fontWeight: FontWeight.bold,
             color: p.text,
-            letterSpacing: -0.3,
           ),
         ),
         const SizedBox(height: 6),
         Text(
           "はじめに、あなたのことを教えてください",
-          textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14, color: p.secondary),
         ),
       ],
@@ -275,15 +283,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final email = GoogleAccount.email;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.border),
+        color: p.field,
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_rounded, color: _blue, size: 22),
+          AppIcon(AppIcons.checkCircleFill, color: AppColors.green, size: 24),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -312,104 +319,69 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // 4つの入力欄をまとめた白いカード
-  Widget _buildFormCard(AppPalette p) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildField(
-            p,
-            icon: Icons.person_outline_rounded,
-            title: "ユーザーネーム",
-            hint: "例）たろう",
-            controller: nameController,
-            maxLength: 20,
-            validator: (value) => (value == null || value.trim().isEmpty)
-                ? "ユーザーネームを入れてください"
-                : null,
-          ),
-          _buildSelect(
-            p,
-            icon: Icons.school_outlined,
-            title: "学年・職種",
-            options: ProfileOptions.grades,
-            value: _grade,
-            onChanged: (v) => setState(() => _grade = v),
-          ),
-          _buildSelect(
-            p,
-            icon: Icons.flag_outlined,
-            title: "学習目標",
-            options: ProfileOptions.goals,
-            value: _goal,
-            onChanged: (v) => setState(() => _goal = v),
-          ),
-          _buildField(
-            p,
-            icon: Icons.alternate_email_rounded,
-            title: "ユーザーID",
-            hint: "例）study1234",
-            controller: userIdController,
-            maxLength: 20,
-            isLast: true,
-            prefixText: "@",
-            note: "友達があなたを探すときに使います。ほかの人と同じIDは使えません",
-            errorText: _userIdError,
-            onChanged: (_) {
-              if (_userIdError != null) setState(() => _userIdError = null);
-            },
-            validator: (value) {
-              final text = (value ?? '').trim().replaceFirst('@', '');
-              if (text.isEmpty) return "ユーザーIDを入れてください";
-              if (text.length < 3) return "3文字以上にしてください";
-              if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(text)) {
-                return "英字・数字・_（アンダーバー）だけ使えます";
-              }
-              return null;
-            },
-          ),
-        ],
-      ),
+  // 4つの入力欄
+  Widget _buildForm(AppPalette p) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildField(
+          p,
+          title: "名前",
+          hint: "例）たろう",
+          controller: nameController,
+          maxLength: 20,
+          validator: (value) =>
+              (value == null || value.trim().isEmpty) ? "名前を入れてください" : null,
+        ),
+        _buildSelect(
+          p,
+          title: "学年・職種",
+          options: ProfileOptions.grades,
+          value: _grade,
+          onChanged: (v) => setState(() => _grade = v),
+        ),
+        _buildSelect(
+          p,
+          title: "学習目標",
+          options: ProfileOptions.goals,
+          value: _goal,
+          onChanged: (v) => setState(() => _goal = v),
+        ),
+        _buildField(
+          p,
+          title: "ユーザーID",
+          hint: "例）study1234",
+          controller: userIdController,
+          maxLength: 20,
+          isLast: true,
+          prefixText: "@",
+          note: "友達があなたを探すときに使います。ほかの人と同じIDは使えません",
+          errorText: _userIdError,
+          onChanged: (_) {
+            if (_userIdError != null) setState(() => _userIdError = null);
+          },
+          validator: userIdProblem,
+        ),
+      ],
     );
   }
 
   // 一覧からえらぶ欄1つ分（見出し・えらぶ欄）
   Widget _buildSelect(
     AppPalette p, {
-    required IconData icon,
     required String title,
     required List<String> options,
     required String? value,
     required ValueChanged<String> onChanged,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: _blue, size: 20),
-              const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: p.text,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          AppFieldLabel(title),
           OptionField(
+            bordered: false,
             title: title,
             options: options,
             value: value,
@@ -425,7 +397,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // 入力欄1つ分（見出し・入力・説明）
   Widget _buildField(
     AppPalette p, {
-    required IconData icon,
     required String title,
     required String hint,
     required TextEditingController controller,
@@ -437,33 +408,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     String? errorText,
     ValueChanged<String>? onChanged,
   }) {
-    OutlineInputBorder border(Color color, [double width = 1]) {
-      return OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: color, width: width),
-      );
-    }
-
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: _blue, size: 20),
-              const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: p.text,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          AppFieldLabel(title),
           TextFormField(
             controller: controller,
             validator: validator,
@@ -474,9 +424,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 : TextInputAction.next,
             onFieldSubmitted: isLast ? (_) => save() : null,
             style: TextStyle(fontSize: 15, color: p.text),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: TextStyle(color: p.muted, fontSize: 14),
+            decoration: appFieldDecoration(context, hint).copyWith(
               prefixText: prefixText,
               prefixStyle: TextStyle(
                 color: p.secondary,
@@ -484,24 +432,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 fontWeight: FontWeight.w600,
               ),
               errorText: errorText,
-              errorMaxLines: 2,
-              errorStyle: const TextStyle(color: AppColors.red, fontSize: 12),
+              errorMaxLines: 4,
+              errorStyle: TextStyle(color: AppColors.red, fontSize: 12),
               helperText: note,
-              helperMaxLines: 2,
-              helperStyle: TextStyle(color: p.secondary, fontSize: 11.5),
+              helperMaxLines: 4,
+              helperStyle: TextStyle(color: p.secondary, fontSize: 12),
               // 文字数（0/20）は出さない（上限だけかける）
               counterText: "",
-              filled: true,
-              fillColor: p.field,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 13,
-              ),
-              enabledBorder: border(p.border),
-              focusedBorder: border(_blue, 2),
-              errorBorder: border(AppColors.red),
-              focusedErrorBorder: border(AppColors.red, 2),
             ),
           ),
         ],

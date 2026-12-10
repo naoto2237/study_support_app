@@ -38,10 +38,8 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.page,
-      body: const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      ),
+      backgroundColor: context.pal.card,
+      body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
     );
   }
 }

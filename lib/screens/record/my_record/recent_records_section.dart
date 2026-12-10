@@ -16,6 +16,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/screens/record/my_record/all_study_records_screen.dart';
 import 'package:study_support_app/screens/record/my_record/study_record_row.dart';
+import 'package:study_support_app/theme/see_all_button.dart';
 
 class RecentRecordsSection extends StatefulWidget {
   final Color cardColor;
@@ -23,12 +24,16 @@ class RecentRecordsSection extends StatefulWidget {
   final Color secondaryColor;
   final String userId;
 
+  // 枠のあるカードにせず、白い面に直接のせるか（学習記録の画面）
+  final bool flat;
+
   const RecentRecordsSection({
     super.key,
     required this.cardColor,
     required this.textColor,
     required this.secondaryColor,
     required this.userId,
+    this.flat = false,
   });
 
   @override
@@ -177,13 +182,12 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
                 "最近の学習記録",
                 style: TextStyle(
                   color: widget.textColor,
-                  fontSize: 16,
+                  fontSize: widget.flat ? 18 : 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () {
+              SeeAllButton(
+                onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -196,24 +200,6 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
                     ),
                   );
                 },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      "すべて見る",
-                      style: TextStyle(
-                        color: widget.secondaryColor,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(width: 1),
-                    Icon(
-                      Icons.chevron_right,
-                      color: widget.secondaryColor,
-                      size: 20,
-                    ),
-                  ],
-                ),
               ),
             ],
           ),
@@ -255,6 +241,13 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
   }
 
   Widget _card(Widget child) {
+    if (widget.flat) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: child,
+      );
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(
@@ -265,7 +258,7 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
       ),
       decoration: BoxDecoration(
         color: widget.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: context.pal.border),
       ),
       child: child,

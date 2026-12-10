@@ -9,6 +9,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:flutter/rendering.dart';
@@ -159,7 +160,7 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.page,
+      backgroundColor: context.pal.card,
 
       // ==================================================
       // AppBar
@@ -181,7 +182,7 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
         ),
 
         leading: IconButton(
-          icon: Icon(Icons.close, color: context.pal.text),
+          icon: AppIcon(AppIcons.x, color: context.pal.text),
           onPressed: () {
             Navigator.pop(context);
           },
@@ -190,10 +191,10 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
         actions: [
           TextButton(
             onPressed: _imageLoaded ? _complete : null,
-            child: const Text(
+            child: Text(
               '決定',
               style: TextStyle(
-                color: AppColors.primary,
+                color: AppColors.primaryInk,
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
               ),
@@ -350,12 +351,12 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
                       });
                     },
 
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 48,
                       height: 48,
 
-                      child: Icon(
-                        Icons.refresh_rounded,
+                      child: AppIcon(
+                        AppIcons.arrowClockwise,
                         color: AppColors.primary,
                         size: 25,
                       ),

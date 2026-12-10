@@ -9,6 +9,7 @@
 // ・押すと、その人のページ（user_profile_screen.dart）を開く
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/user_profile_screen.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -26,7 +27,7 @@ class AllFriendsScreen extends StatelessWidget {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
 
       appBar: AppBar(
         // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
@@ -36,7 +37,7 @@ class AllFriendsScreen extends StatelessWidget {
         elevation: 0,
 
         leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: p.text),
+          icon: AppIcon(AppIcons.arrowLeft, color: p.text),
           onPressed: () {
             Navigator.pop(context);
           },
@@ -64,14 +65,14 @@ class AllFriendsScreen extends StatelessWidget {
           // エラー
           if (snapshot.hasError) {
             return const EmptyMessage(
-              icon: Icons.error_outline_rounded,
+              icon: AppIcons.cloudSlash,
               text: '友達を読み込めませんでした',
             );
           }
 
           // 読み込み中
           if (!snapshot.hasData) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             );
           }
@@ -81,7 +82,7 @@ class AllFriendsScreen extends StatelessWidget {
           // 友達がいない場合
           if (friends.isEmpty) {
             return const EmptyMessage(
-              icon: Icons.people_outline_rounded,
+              icon: AppIcons.users,
               text: 'まだ友達がいません',
               subText: '友達になると、ここに表示されます',
             );
@@ -89,11 +90,11 @@ class AllFriendsScreen extends StatelessWidget {
 
           // 友達一覧
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            padding: const EdgeInsets.fromLTRB(0, 4, 0, 32),
             children: [
               // 人数
               Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                padding: const EdgeInsets.fromLTRB(17, 0, 17, 6),
                 child: Text(
                   '${friends.length}人',
                   style: TextStyle(
@@ -104,28 +105,15 @@ class AllFriendsScreen extends StatelessWidget {
                 ),
               ),
 
-              Container(
-                decoration: BoxDecoration(
-                  color: p.card,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                // 枠線は中身の上に描く（中の行の色で、角の枠線が隠れないように）
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: p.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    for (int i = 0; i < friends.length; i++)
-                      _FriendRow(
-                        friendId: friends[i].id,
-                        savedName: (friends[i].data()['username'] ?? 'ユーザー')
-                            .toString(),
-                        showDivider: i < friends.length - 1,
-                      ),
-                  ],
-                ),
+              Column(
+                children: [
+                  for (int i = 0; i < friends.length; i++)
+                    _FriendRow(
+                      friendId: friends[i].id,
+                      savedName: (friends[i].data()['username'] ?? 'ユーザー')
+                          .toString(),
+                    ),
+                ],
               ),
             ],
           );
@@ -145,13 +133,7 @@ class _FriendRow extends StatelessWidget {
   // 相手のプロフィールが読めないときに出す名前
   final String savedName;
 
-  final bool showDivider;
-
-  const _FriendRow({
-    required this.friendId,
-    required this.savedName,
-    required this.showDivider,
-  });
+  const _FriendRow({required this.friendId, required this.savedName});
 
   @override
   Widget build(BuildContext context) {
@@ -180,25 +162,14 @@ class _FriendRow extends StatelessWidget {
             );
           },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: showDivider
-                ? BoxDecoration(
-                    border: Border(bottom: BorderSide(color: p.divider)),
-                  )
-                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 22,
+                  radius: 26,
                   backgroundColor: AppColors.primarySoft,
                   backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-                  child: icon.isEmpty
-                      ? const Icon(
-                          Icons.person,
-                          color: AppColors.primary,
-                          size: 25,
-                        )
-                      : null,
+                  child: icon.isEmpty ? NoPhotoMark(diameter: 52) : null,
                 ),
 
                 const SizedBox(width: 12),
@@ -212,8 +183,8 @@ class _FriendRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                           color: p.text,
                         ),
                       ),
@@ -228,7 +199,7 @@ class _FriendRow extends StatelessWidget {
                   ),
                 ),
 
-                Icon(Icons.chevron_right_rounded, color: p.muted, size: 22),
+                AppIcon(AppIcons.caretRight, color: p.muted, size: 22),
               ],
             ),
           ),

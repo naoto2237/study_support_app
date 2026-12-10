@@ -1,0 +1,23 @@
+{
+  // AIの中継（Cloudflare Worker）の設定
+  "name": "study-link-ai",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  // 質問の中身がログに残らないよう、ログに出すのはエラーの種類だけ（src/index.js）
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [{ "name": "USAGE", "class_name": "Usage" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Usage"] }],
+  "vars": {
+    "FIREBASE_PROJECT_ID": "study-support-app-group",
+    "FIREBASE_PROJECT_NUMBER": "401939792245",
+    "FIREBASE_APP_ID": "1:401939792245:android:684f5ea813413f130e533c",
+    // "true" にすると、本物のこのアプリからの質問だけを受ける（Play に公開する準備ができてから）
+    "REQUIRE_APP_CHECK": "false",
+    // 1日に使える回数（1人の分は日本時間の0時、全員の分は朝9時に戻る）
+    "DAILY_LIMIT_PER_USER": "20",
+    "DAILY_LIMIT_TOTAL": "300"
+  }
+}

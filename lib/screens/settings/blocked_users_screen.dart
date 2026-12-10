@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -44,10 +45,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              '解除する',
-              style: TextStyle(color: AppColors.primary),
-            ),
+            child: Text('解除する', style: TextStyle(color: AppColors.primaryInk)),
           ),
         ],
       ),
@@ -69,7 +67,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: p.card,
       appBar: AppBar(
         // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
@@ -89,12 +87,12 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const EmptyMessage(
-              icon: Icons.cloud_off_rounded,
+              icon: AppIcons.cloudSlash,
               text: '一覧を取得できませんでした',
             );
           }
           if (!snapshot.hasData) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             );
           }
@@ -102,16 +100,16 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           final docs = snapshot.data!.docs;
           if (docs.isEmpty) {
             return const EmptyMessage(
-              icon: Icons.block_rounded,
+              icon: AppIcons.prohibit,
               text: 'ブロックした人はいません',
               subText: '相手のプロフィールやチャットの「…」からブロックできます',
             );
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(17, 16, 17, 32),
+            padding: const EdgeInsets.fromLTRB(17, 4, 17, 32),
             itemCount: docs.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            separatorBuilder: (_, _) => const SizedBox(height: 2),
             itemBuilder: (context, i) {
               final doc = docs[i];
               return _BlockedRow(
@@ -152,21 +150,14 @@ class _BlockedRow extends StatelessWidget {
         final icon = (data?['icon'] ?? '').toString();
 
         return Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: p.border),
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
               CircleAvatar(
-                radius: 20,
-                backgroundColor: p.primarySoft,
+                radius: 26,
+                backgroundColor: AppColors.primarySoft,
                 backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-                child: icon.isEmpty
-                    ? const Icon(Icons.person, color: AppColors.primary)
-                    : null,
+                child: icon.isEmpty ? NoPhotoMark(diameter: 52) : null,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -176,19 +167,22 @@ class _BlockedRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: p.text,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
               TextButton(
                 onPressed: () => onUnblock(uid, name),
+                style: TextButton.styleFrom(
+                  backgroundColor: p.primarySoft,
+                  foregroundColor: p.primaryText,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
                 child: const Text(
                   '解除',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ],

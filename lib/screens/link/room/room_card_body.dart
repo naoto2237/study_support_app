@@ -11,10 +11,9 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
-import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart'
-    show PartnerAvatar;
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:study_support_app/screens/link/room/room_tags.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -65,6 +64,13 @@ class _RoomCardBodyState extends State<RoomCardBody> {
             .get();
 
   // オーナーの行：名前（太字）、ID（うすい灰色）。アイコンは左に大きく出す
+  // ルームのアイコンの色（ルームごとに決まる。青・オレンジ・緑）
+  Color get _tileColor {
+    final colors = [AppColors.primary, AppColors.orange, AppColors.green];
+    return colors[widget.roomId.codeUnits.fold<int>(0, (s, c) => s + c) %
+        colors.length];
+  }
+
   Widget _buildOwner() {
     final p = context.pal;
 
@@ -113,41 +119,29 @@ class _RoomCardBodyState extends State<RoomCardBody> {
 
     return Material(
       color: p.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: p.border),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+          padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ---------------- アイコン（オーナーのアイコン） ----------------
-              // オーナーが分からないルームは、うすい青の四角に人々のアイコン
-              if (_owner != null)
-                FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                  future: _owner,
-                  builder: (context, snapshot) => PartnerAvatar(
-                    icon: (snapshot.data?.data()?['icon'] ?? '').toString(),
-                    radius: 24,
-                  ),
-                )
-              else
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: p.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.groups_rounded,
-                    color: AppColors.primary,
-                    size: 26,
-                  ),
+              // ---------------- アイコン（ルームごとに色を変えた四角） ----------------
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: _tileColor.withValues(alpha: p.isDark ? 0.2 : 0.13),
+                  borderRadius: BorderRadius.circular(14),
                 ),
+                child: AppIcon(
+                  AppIcons.usersThree,
+                  color: _tileColor,
+                  size: 26,
+                ),
+              ),
 
               const SizedBox(width: 12),
 
@@ -203,10 +197,8 @@ class _RoomCardBodyState extends State<RoomCardBody> {
 
                         return Row(
                           children: [
-                            Icon(
-                              widget.isPublic
-                                  ? Icons.public
-                                  : Icons.lock_outline_rounded,
+                            AppIcon(
+                              widget.isPublic ? AppIcons.globe : AppIcons.lock,
                               size: 14,
                               color: p.muted,
                             ),
@@ -216,11 +208,7 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                               style: TextStyle(color: p.muted, fontSize: 12),
                             ),
                             const SizedBox(width: 12),
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 15,
-                              color: p.muted,
-                            ),
+                            AppIcon(AppIcons.user, size: 15, color: p.muted),
                             const SizedBox(width: 3),
                             Text(
                               count == null ? "-人" : "$count人",

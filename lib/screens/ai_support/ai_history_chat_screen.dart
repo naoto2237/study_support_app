@@ -3,7 +3,7 @@
 //
 // 主なクラス: AiHistoryChatScreen
 // 開き方: 履歴一覧（ai_history_screen.dart）で会話をタップ
-// ・過去のメッセージを読み込み、続けて Gemini に質問できる
+// ・過去のメッセージを読み込み、続けて AI に質問できる
 // ・旧ファイル名: aihistory_chat_screen.dart
 // ======================================================================
 
@@ -13,8 +13,10 @@ import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/services/ai_tutor.dart';
 import 'package:study_support_app/screens/ai_support/ai_history_screen.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_message.dart';
+import 'package:study_support_app/screens/ai_support/ai_consent.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_input_bar.dart';
+import 'dart:async';
 import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_message_list.dart';
@@ -45,8 +47,8 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
   File? _selectedImage;
   String? _chatId;
 
-  // Groqに質問を送る関数
-  Future<void> askGemini() async {
+  // AIに質問を送る
+  Future<void> _askAi() async {
     if (_textController.text.trim().isEmpty) return;
 
     // 現在ログインしているユーザー
@@ -67,6 +69,9 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
     final image = _selectedImage;
     _selectedImage = null;
 
+    // はじめて使うときは、年齢と注意を確かめる
+    if (!await AiConsent.ensure(context, user.uid) || !mounted) return;
+
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -76,21 +81,29 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
       _hasStartedChat = true;
     });
 
-    try {
-      // ユーザーのメッセージを保存
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .collection('messages')
-          .add({
-            'role': 'user',
-            'text': question,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
+    final chat = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('ai_history')
+        .doc(_chatId);
 
-      // AIに質問する（キーは Firebase の中にあり、アプリには入っていない）
+    try {
+      // ユーザーのメッセージを保存（圏外のときは終わらないので、待たずに進む）
+      unawaited(
+        chat
+            .collection('messages')
+            .add({
+              'role': 'user',
+              'text': question,
+              'createdAt': FieldValue.serverTimestamp(),
+            })
+            .then<void>(
+              (_) {},
+              onError: (Object e) => debugPrint('AIの会話を保存できませんでした: $e'),
+            ),
+      );
+
+      // AIに質問する（Cloudflare の中継を通す）
       // それまでのやりとりも送る（「さっきの続き」が通じるように）
       // いま足した自分の質問は、いちばん後ろにあるので外す
       final reply = await AiTutor.ask(
@@ -99,41 +112,26 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
         history: _messages.sublist(0, _messages.length - 1),
       );
 
+      // AIの回答を保存する（会話が消されていたら、保存しない。圏外でも止まらない）
+      final batch = FirebaseFirestore.instance.batch();
+      batch.update(chat, {'updatedAt': FieldValue.serverTimestamp()});
+      batch.set(chat.collection('messages').doc(), {
+        'role': 'assistant',
+        'text': reply,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      unawaited(
+        batch.commit().catchError(
+          (Object e) => debugPrint('AIの会話を保存できませんでした: $e'),
+        ),
+      );
+
       if (!mounted) return;
 
       setState(() {
         _messages.add(AiChatMessage(isUser: false, text: reply));
         _isLoading = false;
       });
-
-      // =================================================
-      // AIの回答を保存
-      // =================================================
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .collection('messages')
-          .add({
-            'role': 'assistant',
-            'text': reply,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-
-      // =================================================
-      // 最終更新日時を更新
-      // =================================================
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .set({
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
     } catch (e, stackTrace) {
       debugPrint(e.toString());
       debugPrint(stackTrace.toString());
@@ -280,7 +278,7 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
 
               AiChatInputBar(
                 controller: _textController,
-                onSend: askGemini,
+                onSend: _askAi,
                 isLoading: _isLoading,
                 hasStartedChat: _hasStartedChat,
                 onImageSelected: (image) {
@@ -299,7 +297,7 @@ class _AiHistoryChatScreenState extends State<AiHistoryChatScreen> {
   Widget _buildAnswerCard() {
     // 前の会話を読みこんでいる間は、くるくるを出す
     if (_isLoadingHistory) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.only(top: 40),
         child: Center(
           child: CircularProgressIndicator(color: AppColors.primary),

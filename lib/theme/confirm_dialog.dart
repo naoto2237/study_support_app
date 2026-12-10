@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -16,7 +17,7 @@ Future<bool?> showConfirmDialog(
   required String title,
   required String message,
   required String okText,
-  Color okColor = AppColors.primary,
+  Color? okColor,
 }) {
   final p = context.pal;
 
@@ -25,7 +26,7 @@ Future<bool?> showConfirmDialog(
     builder: (dialogContext) => AlertDialog(
       backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       title: Text(
         title,
         style: TextStyle(
@@ -47,7 +48,10 @@ Future<bool?> showConfirmDialog(
           onPressed: () => Navigator.pop(dialogContext, true),
           child: Text(
             okText,
-            style: TextStyle(color: okColor, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: okColor ?? AppColors.primary,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ],
@@ -55,25 +59,6 @@ Future<bool?> showConfirmDialog(
   );
 }
 
-// 入力する小さな画面の入力欄（うすい面・角丸。入力中は青い枠）
-InputDecoration dialogFieldDecoration(BuildContext context, String hint) {
-  final p = context.pal;
-  OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
-    borderSide: width == 0
-        ? BorderSide.none
-        : BorderSide(color: color, width: width),
-  );
-
-  return InputDecoration(
-    hintText: hint,
-    hintStyle: TextStyle(color: p.muted, fontSize: 14),
-    filled: true,
-    fillColor: p.field,
-    isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    border: border(Colors.transparent, 0),
-    enabledBorder: border(Colors.transparent, 0),
-    focusedBorder: border(AppColors.primary, 1.5),
-  );
-}
+// 入力する小さな画面の入力欄（ふつうの入力欄と同じ見た目）
+InputDecoration dialogFieldDecoration(BuildContext context, String hint) =>
+    appFieldDecoration(context, hint);

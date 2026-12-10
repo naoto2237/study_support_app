@@ -10,14 +10,19 @@
 //   （減るタイマーは、数字か右上の札を押して時間を決める。0になったら止めて記録する）
 // ======================================================================
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart'
     show CupertinoTimerPicker, CupertinoTimerPickerMode;
+import 'package:flutter/services.dart';
 import 'dart:async';
 import 'package:google_fonts/google_fonts.dart';
 // ← 'app' という名前のあだ名を付ける
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:study_support_app/services/timer_service.dart';
+import 'package:study_support_app/services/saved_timer.dart';
+import 'package:study_support_app/services/timer_alert.dart';
 import 'package:study_support_app/services/study_timer_remote.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -71,6 +76,9 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
   Future<void> _restoreTimerState() async {
     final prefs = await SharedPreferences.getInstance();
 
+    // 通知のタイマーが書いた値（止まった時刻など）も読めるように
+    await prefs.reload();
+
     // 前に決めた減るタイマーの時間（一度も決めていなければ 0時間0分）
     // ※ 試しに保存していた古い値（countdownTargetMinutes）は使わずに消す
     await prefs.remove('countdownTargetMinutes');
@@ -83,6 +91,14 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     final isRunning = prefs.getBool('studyTimerRunning') ?? false;
 
     if (!isRunning) return;
+
+    // ほかの人の計測が残っていたら、続けずに消す（次の人の記録に入れない）
+    final owner = prefs.getString('studyTimerUid');
+    if (owner != null && owner != FirebaseAuth.instance.currentUser?.uid) {
+      await SavedTimer.clear(prefs);
+      await _stopService();
+      return;
+    }
 
     // 減るタイマーで計測していたか
     final countdownTarget = prefs.getInt('studyTimerCountdownTarget');
@@ -104,8 +120,21 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     if (startTime == null) return;
 
-    final elapsedMilliseconds =
-        DateTime.now().millisecondsSinceEpoch - startTime;
+    // アプリを閉じているあいだに終わっていたら、その時刻までを記録する
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final end = SavedTimer.endOf(
+      start: startTime,
+      now: now,
+      serviceRunning: await FlutterForegroundTask.isRunningService,
+      stoppedAt: prefs.getInt(SavedTimer.stoppedAt),
+      lastAlive: prefs.getInt(SavedTimer.lastAlive),
+    );
+
+    // 待つあいだに、次の計測が始まっていたら、そちらに任せる
+    if (!mounted || _stopwatch.isRunning) return;
+
+    final passed = (end ?? now) - startTime;
+    final elapsedMilliseconds = passed < 0 ? 0 : passed;
 
     _sessionStartTotal = Duration(milliseconds: baseMilliseconds);
 
@@ -122,13 +151,13 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     if (!mounted) return;
 
-    final finished = _clampCountdown();
+    final finished = _clampTime() || end != null;
 
     setState(() {});
 
     widget.onTick?.call(_currentSessionTime);
 
-    // アプリを閉じているあいだに減るタイマーが0になっていたら、止めて記録する
+    // アプリを閉じているあいだに終わっていたら、止めて記録する
     if (finished) {
       await _stop();
       return;
@@ -153,6 +182,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
       // 減るタイマーが0になった（通知の側で気づいたとき）
       // ==========================================================
       if (data['countdownFinished'] == true) {
+        _alertFinished();
         await _stop();
         return;
       }
@@ -161,18 +191,21 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
       // タスクキル・Foreground Service終了
       // ==========================================================
       if (data['timerDestroyed'] == true) {
-        _timer?.cancel();
-        _timer = null;
+        // 自分で止めたときの知らせが、次の計測を始めたあとに遅れて届いた
+        // → 今の計測とは関係ないので、何もしない
+        final stoppedByMe = _stoppingService;
+        _stoppingService = false;
+        if (stoppedByMe && _stopwatch.isRunning) return;
 
-        _stopwatch.stop();
-        StudyTimerRemote.markStudying(false);
+        // 計測中に Android などに止められた → そこまでの時間を記録する
+        if (_stopwatch.isRunning) {
+          await _stop();
+          return;
+        }
 
         final prefs = await SharedPreferences.getInstance();
 
-        await prefs.setBool('studyTimerRunning', false);
-        await prefs.remove('studyTimerStartTime');
-        await prefs.remove('studyTimerBaseMilliseconds');
-        await prefs.remove('studyTimerCountdownTarget');
+        await SavedTimer.clear(prefs);
 
         if (!mounted) return;
 
@@ -198,12 +231,15 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
           _currentSessionTime = _totalDisplayTime - _sessionStartTotal;
 
-          finished = _clampCountdown();
+          finished = _clampTime();
         });
 
         widget.onTick?.call(_currentSessionTime);
 
-        if (finished) await _stop();
+        if (finished) {
+          _alertFinished();
+          await _stop();
+        }
       }
     }
   }
@@ -246,8 +282,16 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
   // 2枚のカードを横にめくるためのもの
   final ScrollController _pageController = ScrollController();
 
-  // 減るタイマーが0を越えないようにする。0になっていたら true を返す
-  bool _clampCountdown() {
+  // 減るタイマーが0を、1回の計測が12時間を越えないようにする。
+  // 終わりに届いていたら true を返す
+  bool _clampTime() {
+    final max = _sessionStartTotal + SavedTimer.maxSession;
+    if (_totalDisplayTime >= max && !(_isCountdown && _countdownTarget < max)) {
+      _totalDisplayTime = max;
+      _currentSessionTime = SavedTimer.maxSession;
+      return true;
+    }
+
     if (!_isCountdown) return false;
 
     if (_totalDisplayTime >= _countdownTarget) {
@@ -257,6 +301,14 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     }
 
     return false;
+  }
+
+  // 減るタイマーが終わったことを、音と振動で知らせる
+  void _alertFinished() {
+    if (!_isCountdown || !_stopwatch.isRunning) return;
+
+    HapticFeedback.vibrate();
+    TimerAlert.show();
   }
 
   // 次の「秒の変わり目」に合わせて表示を更新する。
@@ -284,19 +336,30 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
         _totalDisplayTime = _sessionStartTotal + _currentSessionTime;
 
-        finished = _clampCountdown();
+        finished = _clampTime();
       });
 
       widget.onTick?.call(_currentSessionTime);
 
       // 減るタイマーが0になったら、止めて記録する
       if (finished) {
+        _alertFinished();
         _stop();
         return;
       }
 
       _scheduleNextTick(startTime);
     });
+  }
+
+  // 自分で通知のタイマーを止めたか（「終わった」の知らせが届くまで true）
+  bool _stoppingService = false;
+
+  // 通知のタイマー（Foreground Service）を止める
+  Future<void> _stopService() async {
+    if (!await FlutterForegroundTask.isRunningService) return;
+    _stoppingService = true;
+    await FlutterForegroundTask.stopService();
   }
 
   Future<void> _requestNotificationPermission() async {
@@ -349,6 +412,9 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     // （通知と同じタイミングで秒が変わるようにする）
     _scheduleNextTick(startTime);
 
+    // 前の「終わりました」の通知を消す
+    TimerAlert.cancel();
+
     // 勉強中の印をつける（ルームのメンバーの画面に出す。待たずに進む）
     StudyTimerRemote.markStudying(true);
 
@@ -366,6 +432,13 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     // 開始時刻を保存
     final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setString(
+      'studyTimerUid',
+      FirebaseAuth.instance.currentUser?.uid ?? '',
+    );
+
+    await SavedTimer.clear(prefs);
 
     await prefs.setBool('studyTimerRunning', true);
 
@@ -388,10 +461,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     // 保存のあいだに停止された場合は、保存した開始時刻を消して終わる
     if (!_stopwatch.isRunning) {
-      await prefs.setBool('studyTimerRunning', false);
-      await prefs.remove('studyTimerStartTime');
-      await prefs.remove('studyTimerBaseMilliseconds');
-      await prefs.remove('studyTimerCountdownTarget');
+      await SavedTimer.clear(prefs);
       return;
     }
 
@@ -438,7 +508,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     // Serviceを停止する前に、
     // 最後の時間を確定（減るタイマーは設定時間を越えないようにする）
-    _clampCountdown();
+    _clampTime();
 
     // 学習記録には秒単位（1秒未満は切り捨て）で保存するので、
     // タイマーの表示も同じだけ切り捨てて、今日の学習時間とずれないようにする
@@ -448,42 +518,39 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     );
     _totalDisplayTime = _sessionStartTotal + sessionTime;
 
-    await FlutterForegroundTask.stopService();
-
     _currentSessionTime = sessionTime;
+    _stopwatch.reset();
+
+    // ここから先の待ち時間に、次の計測が始まることがある。
+    // 今回の値は、待つ前に決めておく
+    final start = _sessionStart(sessionTime);
+    _sessionAlreadySaved = true;
 
     if (mounted) {
       setState(() {});
     }
 
+    await _stopService();
+
     if (sessionTime > Duration.zero) {
       try {
-        await widget.onSaveStudyTime(
-          _sessionStart(sessionTime),
-          sessionTime.inSeconds,
-        );
+        await widget.onSaveStudyTime(start, sessionTime.inSeconds);
 
-        widget.onStop(sessionTime);
-
-        _sessionAlreadySaved = true;
+        // 次の計測が始まっていたら、ホームの表示はそちらに任せる
+        if (!_stopwatch.isRunning) widget.onStop(sessionTime);
       } catch (e) {
         debugPrint('学習時間の保存に失敗しました: $e');
       }
     }
 
-    _stopwatch.reset();
-
-    // 停止した時点の表示時間は残す
-    _currentSessionTime = sessionTime;
+    // 次の計測が始まっていたら、その「計測中」の印は消さない
+    if (_stopwatch.isRunning) return;
 
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setBool('studyTimerRunning', false);
+    if (_stopwatch.isRunning) return;
 
-    await prefs.remove('studyTimerStartTime');
-
-    await prefs.remove('studyTimerBaseMilliseconds');
-    await prefs.remove('studyTimerCountdownTarget');
+    await SavedTimer.clear(prefs);
   }
 
   // ==============================================================
@@ -505,7 +572,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     _timer = null;
 
     // Foreground Service停止
-    await FlutterForegroundTask.stopService();
+    await _stopService();
 
     // まだ保存されていない場合だけ保存
     if (!_sessionAlreadySaved && sessionTime > Duration.zero) {
@@ -526,12 +593,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     // 保存情報を削除
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setBool('studyTimerRunning', false);
-
-    await prefs.remove('studyTimerStartTime');
-
-    await prefs.remove('studyTimerBaseMilliseconds');
-    await prefs.remove('studyTimerCountdownTarget');
+    await SavedTimer.clear(prefs);
 
     // 完全リセット
     _stopwatch.reset();
@@ -625,9 +687,9 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     final result = await showModalBottomSheet<Duration>(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: context.pal.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -642,7 +704,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                     const Text(
                       'タイマーの時間',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -661,6 +723,8 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                           selected: isSelected,
                           showCheckmark: false,
                           selectedColor: AppColors.primary,
+                          backgroundColor: sheetContext.pal.field,
+                          side: BorderSide.none,
                           labelStyle: TextStyle(
                             color: isSelected ? Colors.white : null,
                             fontWeight: FontWeight.bold,
@@ -758,7 +822,7 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
   // ==============================================================
 
   // アプリでいつも使っている青
-  static const Color _blue = AppColors.primary;
+  static Color get _blue => AppColors.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -867,12 +931,8 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     final canPickTime = countdownCard && !running;
 
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        // グラデーションはやめて、アプリの青1色にする
-        color: _blue,
-      ),
-      padding: const EdgeInsets.fromLTRB(15, 13, 15, 15),
+      // カードの面は置かず、ホームの青い背景の上に直接のせる
+      color: Colors.transparent,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -881,23 +941,17 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
           // ======================================================
           Row(
             children: [
-              Icon(
-                countdownCard
-                    ? Icons.hourglass_bottom_rounded
-                    : Icons.timer_outlined,
-                color: Colors.white,
-                size: 17,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                countdownCard ? "学習タイマー（残り時間）" : "学習タイマー",
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  // 文字が大きい設定でもはみ出さないようにする
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _modeSwitch(countdownCard),
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               if (canPickTime)
                 GestureDetector(
                   onTap: isActive ? _pickCountdownTime : null,
@@ -912,8 +966,8 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                         ),
                       ),
                       const SizedBox(width: 3),
-                      const Icon(
-                        Icons.edit_rounded,
+                      const AppIcon(
+                        AppIcons.pencilSimple,
                         size: 12,
                         color: Colors.white,
                       ),
@@ -925,8 +979,12 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                   opacity: running ? 1 : 0,
                   duration: const Duration(milliseconds: 200),
                   child: _badge(
-                    children: const [
-                      Icon(Icons.circle, size: 8, color: AppColors.red),
+                    children: [
+                      AppIcon(
+                        AppIcons.circleFill,
+                        size: 8,
+                        color: AppColors.red,
+                      ),
                       SizedBox(width: 5),
                       Text(
                         "計測中",
@@ -953,21 +1011,13 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
             // 文字が大きい設定でもはみ出さないよう、入りきらないときだけ縮める
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
+              child: _bigTime(
                 _formatTime(countdown: countdownCard, total: total),
-                style: GoogleFonts.roboto(
-                  fontSize: 43,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                  letterSpacing: 1.2,
-                  height: 1.1,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
               ),
             ),
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
 
           // ======================================================
           // 開始 / 停止（大きな横長ボタン）・リセット（小さいボタン）
@@ -977,9 +1027,9 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
               Expanded(
                 child: Material(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(29),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(29),
                     onTap: isActive
                         ? () {
                             if (_stopwatch.isRunning) {
@@ -990,24 +1040,23 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                           }
                         : null,
                     child: SizedBox(
-                      height: 43,
+                      height: 58,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(
-                            running
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
+                          AppIcon(
+                            running ? AppIcons.pauseFill : AppIcons.playFill,
                             color: _blue,
-                            size: 24,
+                            size: 28,
+                            shadows: const [],
                           ),
                           const SizedBox(width: 6),
                           Text(
                             running ? "停止" : "開始",
-                            style: const TextStyle(
-                              fontSize: 15,
+                            style: TextStyle(
+                              fontSize: 17,
                               fontWeight: FontWeight.bold,
-                              color: _blue,
+                              color: AppColors.primaryInk,
                               letterSpacing: 1,
                             ),
                           ),
@@ -1021,32 +1070,23 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
               const SizedBox(width: 10),
 
               Material(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(12),
+                // 明るい写真の上でもマークが見えるように、濃い青をうすく敷く
+                color: AppColors.tint(const Color(0x66103A66)),
+                borderRadius: BorderRadius.circular(29),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(29),
                   onTap: isActive ? _reset : null,
                   child: const SizedBox(
-                    width: 50,
-                    height: 43,
+                    width: 58,
+                    height: 58,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.refresh_rounded,
+                        AppIcon(
+                          AppIcons.arrowClockwise,
                           color: Colors.white,
-                          size: 19,
-                        ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            "リセット",
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
+                          size: 25,
+                          semanticLabel: "リセット",
                         ),
                       ],
                     ),
@@ -1060,12 +1100,103 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
     );
   }
 
+  // 「ストップウォッチ」（増える）と「タイマー」（減る）の切りかえ
+  // （横にめくっても切りかわる。計測中は切りかえられないので、うすくする）
+  Widget _modeSwitch(bool countdownCard) {
+    Widget item(bool countdown, IconData icon, String label) {
+      final selected = countdown == countdownCard;
+      final color = selected ? AppColors.primaryDeep : Colors.white;
+
+      return Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: selected || _stopwatch.isRunning
+              ? null
+              : () => _pageController.animateTo(
+                  countdown ? _pageController.position.maxScrollExtent : 0,
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOutCubic,
+                ),
+          child: Opacity(
+            opacity: !selected && _stopwatch.isRunning ? 0.5 : 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(icon, size: 16, color: color, shadows: const []),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                      shadows: const [],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.tint(const Color(0x66103A66)),
+        borderRadius: BorderRadius.circular(21),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          item(false, AppIcons.timer, "ストップウォッチ"),
+          item(true, AppIcons.hourglassMedium, "タイマー"),
+        ],
+      ),
+    );
+  }
+
+  // 大きな時間。数字を1つずつ同じ幅のわくに入れて、動いてもゆれないようにする
+  Widget _bigTime(String time) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final char in time.split(''))
+          SizedBox(
+            width: char == ':' ? 20 : 45,
+            child: Text(
+              char,
+              textAlign: TextAlign.center,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+              textScaler: TextScaler.noScaling,
+              style: GoogleFonts.outfit(
+                fontSize: 72,
+                fontWeight: FontWeight.w400,
+                color: Colors.white,
+                height: 1.15,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   // 見出しの右の、うすい白の札
   Widget _badge({required List<Widget> children}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.22),
+        color: AppColors.tint(const Color(0x66103A66)),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
@@ -1079,10 +1210,14 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
       width: active ? 14 : 6,
       height: 6,
       decoration: BoxDecoration(
-        color: active
-            ? AppColors.primary
-            : (context.pal.isDark ? Colors.white24 : AppColors.border),
+        color: active ? Colors.white : Colors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(3),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.tint(const Color(0x66081F38)),
+            blurRadius: 4,
+          ),
+        ],
       ),
     );
   }

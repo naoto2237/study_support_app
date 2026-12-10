@@ -4,7 +4,7 @@
 // 主なクラス: NotificationBellButton
 // 使う画面: ホーム・Link・学習記録
 // ・まだ読んでいない通知があると、ベルの右上に赤い丸で数を出す（10以上は「9+」）
-//   数えるもの: 返事をしていない友達申請 ＋ 読んでいない通知（友達になった など）
+//   数えるもの: 返事をしていない友達申請 ＋ 読んでいない通知（友達になった・Q&Aの回答や返信）
 // ・押すと通知画面（notification_screen.dart）を開く
 //   既読にするのは通知画面の中で行う（どれが新しいかを画面で見せるため）
 // ・調べ方は isRead だけで絞る（2つ以上の条件で絞ると Firestore の索引が要るため）
@@ -12,7 +12,10 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/services/block_list.dart';
+import 'package:study_support_app/services/qna_notifier.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/screens/notification/notification_screen.dart';
 
@@ -66,11 +69,17 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
         .collection('notifications')
         .where('isRead', isEqualTo: false)
         .snapshots()
-        // 通知画面に出すもの（友達になった）だけを数える
+        // 通知画面に出すもの（友達になった・Q&A）だけを数える
         .map(
-          (snap) => snap.docs
-              .where((doc) => doc.data()['type'] == 'friend_accepted')
-              .length,
+          (snap) => snap.docs.where((doc) {
+            final data = doc.data();
+            return const [
+                  'friend_accepted',
+                  QnaNotifier.answer,
+                  QnaNotifier.reply,
+                ].contains(data['type']) &&
+                !BlockList.isBlocked((data['userId'] ?? '').toString());
+          }).length,
         );
   }
 
@@ -95,7 +104,7 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
               icon: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(Icons.notifications_none, color: widget.color),
+                  AppIcon(AppIcons.bell, size: 25, color: widget.color),
 
                   if (count > 0)
                     Positioned(

@@ -86,6 +86,39 @@ service cloud.firestore {
         }
       }
 
+      // 学習計画（本人だけ）
+      // やること1つ：日にち・教科・やること・分・終わったか
+      match /plan_items/{itemId} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid)
+          && request.resource.data.keys().hasOnly(['date', 'subject', 'title', 'minutes', 'done', 'createdAt'])
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.resource.data.subject is string
+          && request.resource.data.subject.size() <= 20
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.minutes is int
+          && request.resource.data.minutes > 0
+          && request.resource.data.minutes <= 600
+          && request.resource.data.done is bool;
+      }
+
+      // 次のテスト（plan/test の1つだけ）
+      match /plan/{docId} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid)
+          && docId == 'test'
+          && request.resource.data.keys().hasOnly(['name', 'date', 'startDate', 'updatedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 30
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.resource.data.startDate is string
+          && request.resource.data.startDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+      }
+
       // 友達（友達になるとき・やめるときは、相手の一覧の「自分の行」も書く）
       // 友達になれるのは、申請を受けた人が承認したときだけ
       //   自分の一覧に足す：相手から自分への申請（users/{自分}/friend_requests/{相手}）がある
@@ -142,11 +175,57 @@ service cloud.firestore {
         }
       }
 
-      // 通知（友達申請を承認したとき、相手にも届ける）
+      // 通知（友達申請を承認したとき・Q&A に回答や返信をしたとき、相手にも届ける）
+      // 相手に書けるのは、決まった種類だけ。ブロックしている・されている相手には書けない
+      //   友達になりました：本当に友達になっているときだけ
+      //   回答しました：本当に回答した人が、その質問を書いた人にだけ
+      //   返信しました：本当に返信した人が、その質問を書いた人か、その回答を書いた人にだけ
       match /notifications/{notificationId} {
+        function shortText(field, max) {
+          return request.resource.data.get(field, '') is string
+            && request.resource.data.get(field, '').size() <= max;
+        }
+
+        function validNotification() {
+          let data = request.resource.data;
+          return data.userId == request.auth.uid
+            && data.keys().hasOnly(['type', 'userId', 'userName', 'userIcon', 'message',
+              'questionId', 'answerId', 'replyId', 'questionTitle', 'isRead', 'createdAt'])
+            && data.isRead == false
+            && data.createdAt == request.time
+            && shortText('userName', 100)
+            && shortText('userIcon', 1000)
+            // 文（message）は今のアプリでは送らない（画面は種類から文を作る）
+            // 古いアプリが送る決まった文だけは受けつけ、ほかの文は断る
+            && (data.get('message', '') == ''
+              || data.message == data.userName + 'さんが友達申請を承認しました')
+            && shortText('questionId', 100)
+            && shortText('answerId', 100)
+            && shortText('replyId', 100)
+            // 質問の題名は今のアプリでは送らない（画面は質問から読む）。好きな文は書けない
+            && data.get('questionTitle', '') == '';
+        }
+
+        function validReason() {
+          let data = request.resource.data;
+          return (data.type == 'friend_accepted'
+              && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid)))
+            // 回答しました：その回答が本当にあり、送った人が書いたもので、相手は質問を書いた人
+            || (data.type == 'qna_answer'
+              && get(/databases/$(database)/documents/questions/$(data.questionId)/answers/$(data.answerId)).data.userId == request.auth.uid
+              && get(/databases/$(database)/documents/questions/$(data.questionId)).data.userId == uid)
+            // 返信しました：その返信が本当にあり、送った人が書いたもので、
+            // 相手は質問を書いた人か、その回答を書いた人
+            || (data.type == 'qna_reply'
+              && get(/databases/$(database)/documents/questions/$(data.questionId)/answers/$(data.answerId)/replies/$(data.replyId)).data.userId == request.auth.uid
+              && (get(/databases/$(database)/documents/questions/$(data.questionId)).data.userId == uid
+                || get(/databases/$(database)/documents/questions/$(data.questionId)/answers/$(data.answerId)).data.userId == uid));
+        }
+
         allow read, update, delete: if isMe(uid);
         allow create: if isMe(uid)
-          || (signedIn() && request.resource.data.userId == request.auth.uid);
+          || (signedIn() && validNotification() && validReason()
+            && !eitherBlocked(uid, request.auth.uid));
       }
 
       // プロフィールを見た人（users/{見られた人}/profileViews/{見た人}）
@@ -260,9 +339,11 @@ service cloud.firestore {
       // （非公開ルームに人を招待するしくみは、まだない）
       match /members/{memberId} {
         allow read: if signedIn();
+        // getAfter：ルームと作成者の登録を1つにまとめて書くときも、書いたあとのルームを見て判定する
+        // （get だと書く前の状態を見るので、まだないルームを読んで断られる）
         allow create: if isMe(memberId)
-          && (get(/databases/$(database)/documents/rooms/$(roomId)).data.get('isPublic', false) == true
-            || isOwner());
+          && (getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.get('isPublic', false) == true
+            || isMe(getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId));
         allow update: if isMe(memberId);
         allow delete: if isMe(memberId) || isOwner();
       }

@@ -1,19 +1,36 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE" />
 
     <uses-permission
         android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 減るタイマーが終わったときの振動 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 学習タイマー。タイマー用の種類はないので「特別な用途」にする
+         （dataSync は通信のための種類で、Android 15 からは1日6時間で止められる） -->
     <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+        android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- スマホの起動時に自動で動かすことはないので、部品が足す許可を外す -->
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED"
+        tools:node="remove" />
     <application
-        android:label="Study-Link"
-        android:name="${applicationName}"
+        android:label="Study Link"
+        android:name=".StudyLinkApp"
         android:icon="@mipmap/ic_launcher">
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
-            android:foregroundServiceType="dataSync"
-            android:exported="false" />
+            android:foregroundServiceType="specialUse"
+            android:exported="false">
+            <!-- 何に使うか（Google Play の審査で見られる） -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started study timer (stopwatch or countdown). It starts only when the user taps Start, shows the elapsed or remaining time in an ongoing notification with a Stop button, and ends when the user taps Stop or the countdown reaches zero." />
+        </service>
+        <receiver
+            android:name="com.pravera.flutter_foreground_task.service.RebootReceiver"
+            tools:node="remove" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

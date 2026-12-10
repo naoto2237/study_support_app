@@ -11,6 +11,7 @@
 // ・一覧を変えるときは、前に保存された文字と合わなくなるので、消さずに足すようにする
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 
 class ProfileOptions {
@@ -130,23 +131,23 @@ class ProfileOptions {
   static IconData subjectIcon(String subject) {
     switch (subject) {
       case '国語':
-        return Icons.menu_book_rounded;
+        return AppIcons.bookOpen;
       case '数学':
-        return Icons.calculate_outlined;
+        return AppIcons.calculator;
       case '英語':
-        return Icons.translate_rounded;
+        return AppIcons.translate;
       case '理科':
-        return Icons.science_outlined;
+        return AppIcons.flask;
       case '社会':
-        return Icons.public_rounded;
+        return AppIcons.globe;
       case '情報':
-        return Icons.computer_rounded;
+        return AppIcons.desktop;
       case 'プログラミング':
-        return Icons.code_rounded;
+        return AppIcons.code;
       case '資格':
-        return Icons.workspace_premium_outlined;
+        return AppIcons.medal;
       default:
-        return Icons.more_horiz_rounded;
+        return AppIcons.dotsThree;
     }
   }
 

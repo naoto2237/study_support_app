@@ -7,13 +7,18 @@
 // ・旧ファイル名: goaltime_setting_screen.dart
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' as app;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
+import 'package:study_support_app/theme/error_dialog.dart';
 
 class GoalTimeSettingScreen extends StatefulWidget {
   const GoalTimeSettingScreen({super.key});
@@ -23,7 +28,7 @@ class GoalTimeSettingScreen extends StatefulWidget {
 }
 
 class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
-  static const Color primaryBlue = AppColors.primary;
+  static Color get primaryBlue => AppColors.primary;
 
   final List<String> weekdays = const [
     '月曜日',
@@ -37,6 +42,25 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
 
   // 月〜日の目標時間（分）
   List<int> goalMinutes = List<int>.filled(7, 0);
+
+  // 保存ずみの目標時間（変えたかどうかを調べるため）
+  List<int> _saved = List<int>.filled(7, 0);
+
+  // 戻る前に、変えた内容があれば確かめる
+  Future<void> _confirmLeave() async {
+    if (!listEquals(goalMinutes, _saved)) {
+      final leave = await showConfirmDialog(
+        context,
+        title: '保存しないで戻る',
+        message: '変えた内容は保存されません。戻りますか？',
+        okText: '戻る',
+        okColor: AppColors.red,
+      );
+      if (leave != true) return;
+    }
+
+    if (mounted) Navigator.pop(context);
+  }
 
   // 全曜日に設定する時間
   int sameTimeMinutes = 0;
@@ -83,6 +107,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
 
     setState(() {
       goalMinutes = loadedGoals;
+      _saved = [...loadedGoals];
     });
   }
 
@@ -102,7 +127,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
       backgroundColor: context.pal.card,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) {
         int tempHours = selectedHours;
@@ -129,7 +154,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                       width: 38,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade400,
+                        color: context.pal.border,
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -182,7 +207,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                                           : FontWeight.normal,
                                       color: isSelected
                                           ? AppColors.primary
-                                          : Colors.grey,
+                                          : context.pal.muted,
                                     ),
                                   ),
                                 );
@@ -233,7 +258,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                                           : FontWeight.normal,
                                       color: isSelected
                                           ? AppColors.primary
-                                          : Colors.grey,
+                                          : context.pal.muted,
                                     ),
                                   ),
                                 );
@@ -261,10 +286,10 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                       tempHours == 0 && tempMinutes == 0
                           ? '未設定'
                           : '$tempHours時間$tempMinutes分',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
+                        color: AppColors.primaryInk,
                       ),
                     ),
 
@@ -302,9 +327,12 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                       onPressed: () {
                         Navigator.pop(context, 0);
                       },
-                      child: const Text(
+                      child: Text(
                         '目標時間を未設定にする',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.pal.secondary,
+                        ),
                       ),
                     ),
                   ],
@@ -335,10 +363,14 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
   // 保存
   // ==============================================================
 
+  bool _isSaving = false;
+
   Future<void> _saveGoals() async {
     final user = FirebaseAuth.instance.currentUser;
 
-    if (user == null) return;
+    if (user == null || _isSaving) return;
+
+    _isSaving = true;
 
     final goaltime = {
       'monday': goalMinutes[0],
@@ -350,9 +382,19 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
       'sunday': goalMinutes[6],
     };
 
-    await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-      'goaltime': goaltime,
-    }, SetOptions(merge: true));
+    try {
+      await saveOrQueue(
+        FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+          'goaltime': goaltime,
+        }, SetOptions(merge: true)),
+        wait: const Duration(seconds: 2),
+      );
+    } catch (e) {
+      debugPrint('目標を保存できませんでした: $e');
+      _isSaving = false;
+      if (mounted) showErrorDialog(context, '目標を保存できませんでした。もう一度お試しください。');
+      return;
+    }
 
     // 今日の目標をすぐホーム画面にも反映
     final todayMinutes = goalMinutes[DateTime.now().weekday - 1];
@@ -369,7 +411,7 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
   // ==============================================================
 
   // 曜日ごとの色（土曜は青、日曜は赤、それ以外は黒）
-  static const Color _sundayRed = AppColors.red;
+  static Color get _sundayRed => AppColors.red;
 
   Color _dayColor(int index) {
     if (index == 6) return _sundayRed;
@@ -389,9 +431,9 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
 
     TextSpan number(String text) => TextSpan(
       text: text,
-      style: GoogleFonts.roboto(
-        fontSize: numberSize,
-        fontWeight: FontWeight.bold,
+      style: GoogleFonts.outfit(
+        fontSize: numberSize + 2,
+        fontWeight: FontWeight.w600,
         color: color,
       ),
     );
@@ -412,17 +454,21 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
   }
 
   // 時間の表示（設定済みは青の太字、未設定は灰色）
-  Widget _buildTimeValue(int minutes, {double numberSize = 17}) {
+  Widget _buildTimeValue(int minutes, {double numberSize = 17, Color? color}) {
     if (minutes <= 0) {
       return Text(
         '未設定',
-        style: TextStyle(fontSize: 14, color: context.pal.muted),
+        style: TextStyle(fontSize: 14, color: color ?? context.pal.secondary),
       );
     }
 
     return Text.rich(
       TextSpan(
-        children: _timeSpans(minutes, primaryBlue, numberSize: numberSize),
+        children: _timeSpans(
+          minutes,
+          color ?? primaryBlue,
+          numberSize: numberSize,
+        ),
       ),
     );
   }
@@ -434,167 +480,147 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
       (total, value) => total + value,
     );
 
-    return Scaffold(
-      backgroundColor: context.pal.page,
-
-      // ============================================================
-      // AppBar
-      // ============================================================
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
         backgroundColor: context.pal.card,
-        elevation: 0,
-        titleSpacing: 0,
 
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: context.pal.text),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
+        // ============================================================
+        // AppBar
+        // ============================================================
+        appBar: AppBar(
+          backgroundColor: context.pal.card,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          titleSpacing: 0,
 
-        title: Text(
-          '曜日ごとの目標設定',
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-            color: context.pal.text,
+          leading: IconButton(
+            icon: AppIcon(AppIcons.arrowLeft, color: context.pal.text),
+            onPressed: _confirmLeave,
+          ),
+
+          title: Text(
+            '曜日ごとの目標設定',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: context.pal.text,
+            ),
           ),
         ),
-      ),
 
-      // ============================================================
-      // Body（画面が小さくても下まで見られるよう、スクロールできる）
-      // ============================================================
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(17, 14, 17, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '曜日ごとに学習目標時間を設定できます。',
-              style: TextStyle(fontSize: 13, color: context.pal.secondary),
-            ),
+        // ============================================================
+        // Body（画面が小さくても下まで見られるよう、スクロールできる）
+        // ============================================================
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '曜日ごとに学習目標時間を設定できます。',
+                style: TextStyle(fontSize: 13, color: context.pal.secondary),
+              ),
 
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
 
-            // ======================================================
-            // 全て同じ時間を設定（カード全体を押せる）
-            // ======================================================
-            Material(
-              color: context.pal.card,
-              borderRadius: BorderRadius.circular(18),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () {
-                  _selectTime(
-                    currentMinutes: sameTimeMinutes,
-                    onSelected: (value) {
-                      setState(() {
-                        sameTimeMinutes = value;
-                        goalMinutes = List<int>.filled(7, value);
-                      });
-                    },
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: context.pal.border),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: context.pal.primarySoft,
-                          borderRadius: BorderRadius.circular(12),
+              // ======================================================
+              // 全て同じ時間を設定（カード全体を押せる）
+              // ======================================================
+              Material(
+                color: primaryBlue,
+                borderRadius: BorderRadius.circular(24),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () {
+                    _selectTime(
+                      currentMinutes: sameTimeMinutes,
+                      onSelected: (value) {
+                        setState(() {
+                          sameTimeMinutes = value;
+                          goalMinutes = List<int>.filled(7, value);
+                        });
+                      },
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 22, 12, 22),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 28,
+                          child: AppIcon(
+                            AppIcons.calendarBlank,
+                            size: 24,
+                            color: Colors.white,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.calendar_month_rounded,
-                          color: primaryBlue,
+
+                        const SizedBox(width: 12),
+
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '全て同じ時間を設定',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'すべての曜日をまとめて設定',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(width: 8),
+
+                        _buildTimeValue(sameTimeMinutes, color: Colors.white),
+
+                        AppIcon(
+                          AppIcons.caretRight,
                           size: 22,
+                          color: Colors.white,
                         ),
-                      ),
-
-                      const SizedBox(width: 12),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '全て同じ時間を設定',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: context.pal.text,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'すべての曜日をまとめて設定',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: context.pal.secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(width: 8),
-
-                      _buildTimeValue(sameTimeMinutes),
-
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 22,
-                        color: context.pal.muted,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
 
-            const SizedBox(height: 20),
+              const SizedBox(height: 26),
 
-            // ======================================================
-            // 曜日ごとの目標時間
-            // ======================================================
-            Padding(
-              padding: EdgeInsets.only(left: 2),
-              child: Text(
-                '曜日ごとの目標時間',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: context.pal.text,
+              // ======================================================
+              // 曜日ごとの目標時間
+              // ======================================================
+              Padding(
+                padding: EdgeInsets.only(left: 2),
+                child: Text(
+                  '曜日ごとの目標時間',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: context.pal.text,
+                  ),
                 ),
               ),
-            ),
 
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
 
-            // カードの中にカードを入れない
-            // 1つの一覧として表示（行全体を押せる）
-            Container(
-              decoration: BoxDecoration(
-                color: context.pal.card,
-                borderRadius: BorderRadius.circular(18),
-              ),
-
-              // 枠線は中身の上に描く（中の行の色で、角の枠線が隠れないように）
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: context.pal.border),
-              ),
-
-              clipBehavior: Clip.antiAlias,
-
-              child: Column(
+              // 枠や線は使わず、白い面に直接並べる（行全体を押せる）
+              Column(
                 children: List.generate(7, (index) {
                   final isWeekend = index >= 5;
                   final dayColor = _dayColor(index);
@@ -618,19 +644,17 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 56),
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                              padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
                               child: Row(
                                 children: [
                                   // 曜日の頭文字の丸印
                                   Container(
-                                    width: 32,
-                                    height: 32,
+                                    width: 40,
+                                    height: 40,
                                     alignment: Alignment.center,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: dayColor.withValues(
-                                        alpha: isWeekend ? 0.12 : 0.06,
-                                      ),
+                                      color: context.pal.primarySoft,
                                     ),
                                     child: Text(
                                       weekdays[index].substring(0, 1),
@@ -661,8 +685,8 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
 
                                   const SizedBox(width: 2),
 
-                                  Icon(
-                                    Icons.chevron_right_rounded,
+                                  AppIcon(
+                                    AppIcons.caretRight,
                                     size: 22,
                                     color: context.pal.muted,
                                   ),
@@ -672,80 +696,73 @@ class _GoalTimeSettingScreenState extends State<GoalTimeSettingScreen> {
                           ),
                         ),
                       ),
-
-                      if (index < 6)
-                        Container(
-                          height: 1,
-                          margin: const EdgeInsets.only(left: 58),
-                          color: context.pal.divider,
-                        ),
                     ],
                   );
                 }),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
 
-      // ============================================================
-      // 下に固定：今週の合計と保存ボタン（いつでも押せる）
-      // ============================================================
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: context.pal.card,
-          border: Border(top: BorderSide(color: context.pal.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(17, 12, 17, 12),
-            child: Row(
-              children: [
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '今週の目標合計',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.pal.secondary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    _buildTimeValue(weeklyTotal, numberSize: 20),
-                  ],
-                ),
-
-                const SizedBox(width: 16),
-
-                Expanded(
-                  child: SizedBox(
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: _saveGoals,
-
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryBlue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-
-                        // 両端が丸いボタン
-                        shape: const StadiumBorder(),
-                      ),
-
-                      child: const Text(
-                        '保存する',
+        // ============================================================
+        // 下に固定：今週の合計と保存ボタン（いつでも押せる）
+        // ============================================================
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            color: context.pal.card,
+            border: Border(top: BorderSide(color: context.pal.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(17, 12, 17, 12),
+              child: Row(
+                children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '今週の目標合計',
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: context.pal.secondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      _buildTimeValue(weeklyTotal, numberSize: 20),
+                    ],
+                  ),
+
+                  const SizedBox(width: 16),
+
+                  Expanded(
+                    child: SizedBox(
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _saveGoals,
+
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+
+                          // 両端が丸いボタン
+                          shape: const StadiumBorder(),
+                        ),
+
+                        child: const Text(
+                          '保存する',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

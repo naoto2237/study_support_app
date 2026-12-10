@@ -95,7 +95,7 @@ class _AiChatInputBarState extends State<AiChatInputBar>
     widget.onImageSelected(null);
   }
 
-  static const Color _blue = AppColors.primary;
+  static Color get _blue => AppColors.primary;
 
   @override
   Widget build(BuildContext context) {

@@ -3,45 +3,29 @@
 //
 // 主な関数: AiTutor.ask
 // 使う画面: ai_screen.dart（AIサポート）／ai_history_chat_screen.dart（履歴の続き）
-// ・Firebase AI Logic（firebase_ai）を通して Gemini を呼ぶ
-//   → AIのキーは Firebase の中にあり、アプリの中には入らない
+// ・Cloudflare の中継（cloudflare/ai-worker）を通して Gemma 4 を呼ぶ
+//   → AIは Cloudflare の中で動く。アプリの中に、AIのキーは入らない
+//   → AIへの「こう答えてね」という指示も、中継の中にある（src/prompt.js）
 // ・画像をえらんでいるときは、画像もいっしょに送る
 // ・その会話のそれまでのやりとり（直近20件まで）も送る → 「さっきの続き」が通じる
 // ・うまくいかなかったときは、画面に出す日本語の文を返す（英語のエラーは出さない）
 // ======================================================================
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:study_support_app/screens/ai_support/ai_chat_message.dart';
 
 class AiTutor {
   AiTutor._();
 
-  static const String _systemPrompt =
-      'あなたは学生向けのAI学習サポートアシスタントです。'
-      '漢数字は使わないで、1,2,3などのちゃんとした数字を使ってください。'
-      '学生が勉強を前向きに続けられるようにサポートしてください。'
-      '勉強方法、問題解説、学習計画、モチベーション維持など、学習に関する相談に答えてください。'
-      '学習に関係ない質問には、「私は学習支援AIです。勉強に関する質問や相談をしてください。」と答えてください。'
-      '回答は2〜4文を基本とし、長くても5文以内にしてください。'
-      '最初の1文で結論を伝え、その後に理由や具体例を1〜2文で説明してください。'
-      '最後は「まずは○○してみよう」「○○がおすすめだよ」のように、すぐ実践できる一言で締めてください。'
-      '日本人の先生や先輩が話しかけるような、自然で親しみやすい日本語を使ってください。'
-      '教科書のような説明や、機械的な文章、不自然な翻訳調の文章は避けてください。'
-      '専門用語はできるだけ使わず、中学生や高校生でも理解できる言葉で説明してください。'
-      '「*」「-」「①」などの箇条書きは使わないでください。'
-      'ユーザーを否定したり説教したりせず、前向きで優しい表現を使ってください。'
-      '根拠のないことは断定せず、「〜がおすすめだよ！」「〜してみよう！」のように提案する表現を使ってください。'
-      '画像が送られてきたときは、画像の中の問題や内容を読み取って、同じように答えてください。'
-      '回答を送信する前に、日本語として自然で読みやすい文章になっているか確認してください。';
-
-  // 一度作ったら使い回す
-  static final GenerativeModel _model = FirebaseAI.googleAI().generativeModel(
-    model: 'gemini-3.1-flash-lite',
-    systemInstruction: Content.system(_systemPrompt),
-  );
+  static const String _workerUrl =
+      'https://study-link-ai.naototomita930.workers.dev/';
 
   // 質問して、AIの答えを返す
   // うまくいかなかったときは AiTutorException を投げる（message に画面に出す文が入る）
@@ -52,43 +36,32 @@ class AiTutor {
     List<AiChatMessage> history = const [],
   }) async {
     try {
-      final parts = <Part>[
-        if (image != null)
-          InlineDataPart(_mimeTypeOf(image.path), await image.readAsBytes()),
-        TextPart(question.isEmpty ? 'この画像について教えてください。' : question),
-      ];
+      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (idToken == null) throw const AiTutorException('ログインしてください。');
 
-      final response = await _model.generateContent([
-        ..._historyContents(history),
-        Content.multi(parts),
-      ]);
+      final appCheckToken = await _appCheckToken();
 
-      final text = response.text?.trim() ?? '';
+      final response = await http
+          .post(
+            Uri.parse(_workerUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+              'X-Firebase-AppCheck': ?appCheckToken,
+            },
+            body: jsonEncode({
+              'question': question,
+              if (image != null) 'image': _imageJson(await image.readAsBytes()),
+              'history': historyJson(history),
+            }),
+          )
+          .timeout(const Duration(seconds: 120));
 
-      if (text.isEmpty) {
-        throw const AiTutorException(
-          'うまく答えられませんでした。\n質問のしかたを少し変えて、もう一度お試しください。',
-        );
-      }
-
-      return text;
+      return readAnswer(response.statusCode, utf8.decode(response.bodyBytes));
     } on AiTutorException {
       rethrow;
-    } on QuotaExceeded catch (e) {
-      debugPrint('AIの使える回数をこえました: $e');
-      throw const AiTutorException('今日はAIを使える回数をこえました。\n時間をおいてから、もう一度お試しください。');
-    } on ServerException catch (e) {
-      debugPrint('AIのサーバーのエラー: $e');
-
-      // 混み合っているときだけ「混み合っています」と出す。それ以外は、つながらなかったと出す
-      final text = e.toString().toLowerCase();
-      if (!text.contains('overloaded') &&
-          !text.contains('unavailable') &&
-          !text.contains('503')) {
-        throw const AiTutorException('AIにつながりませんでした。\n時間をおいてから、もう一度お試しください。');
-      }
-
-      throw const AiTutorException('現在AIが混み合っています。\n少し時間をおいてもう一度お試しください。');
+    } on TimeoutException {
+      throw const AiTutorException('AIの返事に時間がかかっています。\n少し時間をおいて、もう一度お試しください。');
     } catch (e, stackTrace) {
       debugPrint('AIへの質問に失敗しました: $e');
       debugPrint(stackTrace.toString());
@@ -96,44 +69,105 @@ class AiTutor {
     }
   }
 
-  // 送るのは、直近のやりとりだけ（長くなりすぎて、AIの使える量を使いすぎないように）
-  static const int _maxHistory = 20;
-
-  // それまでのやりとりを、AI に送る形にする
-  // ・失敗の知らせ（isError）は、AIの答えではないので送らない
-  // ・答えが返ってこなかった質問も送らない（質問と答えが、交互にそろうように）
-  static List<Content> _historyContents(List<AiChatMessage> history) {
-    final pairs = <Content>[];
-
-    for (int i = 0; i < history.length; i++) {
-      final message = history[i];
-      if (message.isError || message.text.trim().isEmpty) continue;
-
-      if (message.isUser) {
-        // すぐ後ろに、ちゃんとした答えがあるときだけ送る
-        final next = i + 1 < history.length ? history[i + 1] : null;
-        if (next == null || next.isUser || next.isError) continue;
-        pairs.add(Content.text(message.text));
-      } else {
-        // 答えは、前に質問を送ったときだけ（質問と答えを交互にする）
-        if (pairs.isEmpty || pairs.last.role != 'user') continue;
-        pairs.add(Content.model([TextPart(message.text)]));
-      }
+  // 本物のこのアプリだという証明。取れなくても、ここでは止めない（中継が決める）
+  static Future<String?> _appCheckToken() async {
+    if (kIsWeb) return null;
+    try {
+      return await FirebaseAppCheck.instance.getToken().timeout(
+        const Duration(seconds: 10),
+      );
+    } catch (e) {
+      debugPrint('App Check の証明を取れませんでした: $e');
+      return null;
     }
-
-    // 直近の分だけにする（質問から始まるように、偶数で切る）
-    if (pairs.length > _maxHistory) {
-      return pairs.sublist(pairs.length - _maxHistory);
-    }
-    return pairs;
   }
 
-  static String _mimeTypeOf(String path) {
-    final lower = path.toLowerCase();
-    if (lower.endsWith('.png')) return 'image/png';
-    if (lower.endsWith('.webp')) return 'image/webp';
-    if (lower.endsWith('.heic')) return 'image/heic';
-    return 'image/jpeg';
+  // 中継の返事を読む。答えならその文、だめなら AiTutorException
+  @visibleForTesting
+  static String readAnswer(int statusCode, String body) {
+    Object? data;
+    try {
+      data = jsonDecode(body);
+    } catch (_) {
+      // 中継そのものが動いていないときなどは、JSON ではない
+    }
+
+    final map = data is Map ? data : const {};
+    final text = map['text'];
+    if (statusCode == 200 && text is String && text.trim().isNotEmpty) {
+      return text.trim();
+    }
+
+    debugPrint('AIの中継のエラー: $statusCode ${map['error']}');
+    throw AiTutorException(switch (map['error']) {
+      'user_limit' => '今日はAIを使える回数をこえました。\n明日、またお試しください。',
+      'total_limit' => '今日はAIの利用がいっぱいになりました。\n次の朝9時をすぎてから、またお試しください。',
+      'busy' => '現在AIが混み合っています。\n少し時間をおいてもう一度お試しください。',
+      'too_long' => '文が長すぎて送れませんでした。\n短くして、もう一度お試しください。',
+      'bad_image' => 'この画像は送れませんでした。\nほかの画像でお試しください。',
+      'image_too_large' => '画像が大きすぎて送れませんでした。\nほかの画像でお試しください。',
+      'no_answer' => 'うまく答えられませんでした。\n質問のしかたを少し変えて、もう一度お試しください。',
+      'unauthorized' => 'ログインを確かめられませんでした。\nアプリを開きなおして、もう一度お試しください。',
+      _ => 'AIにつながりませんでした。\n時間をおいてから、もう一度お試しください。',
+    });
+  }
+
+  // 送るのは、直近のやりとりだけ（長くなりすぎて、AIの使える量を使いすぎないように）
+  static const int _maxHistory = 20;
+  static const int _maxHistoryLength = 20000;
+
+  // それまでのやりとりを、AI に送る形にする（質問と答えの組だけ）
+  // ・失敗の知らせ（isError）は、AIの答えではないので送らない
+  // ・答えが返ってこなかった質問も送らない（質問と答えが、交互にそろうように）
+  // ・古い組から外して、件数と文字数の上限に収める
+  @visibleForTesting
+  static List<Map<String, String>> historyJson(List<AiChatMessage> history) {
+    final result = <Map<String, String>>[];
+    var length = 0;
+
+    for (int i = history.length - 1; i > 0; i--) {
+      final answer = history[i];
+      final question = history[i - 1];
+      if (answer.isUser || answer.isError || !question.isUser) continue;
+
+      final q = question.text.trim();
+      final a = answer.text.trim();
+      if (q.isEmpty || a.isEmpty) continue;
+
+      length += q.length + a.length;
+      if (result.length >= _maxHistory || length > _maxHistoryLength) break;
+
+      result.insertAll(0, [
+        {'role': 'user', 'text': q},
+        {'role': 'assistant', 'text': a},
+      ]);
+    }
+
+    return result;
+  }
+
+  static Map<String, String> _imageJson(Uint8List bytes) {
+    final type = imageTypeOf(bytes);
+    if (type == null) {
+      throw const AiTutorException('この形式の画像は送れません。\nほかの画像でお試しください。');
+    }
+    return {'mediaType': type, 'data': base64Encode(bytes)};
+  }
+
+  // 画像の種類（名前ではなく、中身のはじめの部分で見分ける）。送れない種類は null
+  @visibleForTesting
+  static String? imageTypeOf(List<int> b) {
+    bool has(int start, List<int> sign) =>
+        b.length >= start + sign.length &&
+        listEquals(b.sublist(start, start + sign.length), sign);
+
+    if (has(0, [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+    if (has(0, [0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+    if (has(0, ascii.encode('GIF8'))) return 'image/gif';
+    if (has(0, ascii.encode('RIFF')) && has(8, ascii.encode('WEBP'))) {
+      return 'image/webp';
+    }
+    return null;
   }
 }
 

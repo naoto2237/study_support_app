@@ -3,7 +3,7 @@
 //
 // 主なクラス: AiScreen
 // 開き方: main.dart の MainNavigationScreen
-// ・Gemini に質問を送り、回答を表示する新しいチャット
+// ・AI に質問を送り、回答を表示する新しいチャット
 // ・メッセージの形は ai_chat_message.dart（AiChatMessage）
 // ・会話は Firestore の users/{uid}/ai_history に保存する
 // ・履歴ボタンから履歴一覧（ai_history_screen.dart）へ
@@ -14,9 +14,11 @@ import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/services/ai_tutor.dart';
 import 'package:study_support_app/screens/ai_support/ai_history_screen.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_message.dart';
+import 'package:study_support_app/screens/ai_support/ai_consent.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_input_bar.dart';
+import 'dart:async';
 import 'dart:io';
 import 'package:study_support_app/screens/ai_support/ai_chat_message_list.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -42,12 +44,22 @@ class _AiScreenState extends State<AiScreen> {
   File? _selectedImage;
   String? _chatId;
 
+  // 終わるのを待たずに保存する（失敗しても、会話は続けられる）
+  void _saveLater(Future<Object?> write) {
+    unawaited(
+      write.then<void>(
+        (_) {},
+        onError: (Object e) => debugPrint('AIの会話を保存できませんでした: $e'),
+      ),
+    );
+  }
+
   // =========================================================
   // AIに質問を送る
   // =========================================================
 
-  Future<void> askGemini() async {
-    if (_textController.text.trim().isEmpty) return;
+  Future<void> _askAi() async {
+    if (_textController.text.trim().isEmpty || _isLoading) return;
 
     // 現在ログインしているユーザー
     final user = FirebaseAuth.instance.currentUser;
@@ -67,6 +79,9 @@ class _AiScreenState extends State<AiScreen> {
     final image = _selectedImage;
     _selectedImage = null;
 
+    // はじめて使うときは、年齢と注意を確かめる
+    if (!await AiConsent.ensure(context, user.uid) || !mounted) return;
+
     // キーボードを閉じる
     FocusScope.of(context).unfocus();
 
@@ -74,24 +89,26 @@ class _AiScreenState extends State<AiScreen> {
     // 新しいチャットの場合
     // =====================================================
 
-    if (_chatId == null) {
-      _chatId = FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc()
-          .id;
+    final history = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('ai_history');
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .set({
-            'title': question,
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
+    // 返事を待つあいだに戻ったり、次の会話を始めたりしても、
+    // この会話に保存できるように、どの会話かを覚えておく
+    final isNewChat = _chatId == null;
+    final chatId = _chatId ??= history.doc().id;
+    final chat = history.doc(chatId);
+
+    // 圏外のときは保存が終わらないので、待たずに進む
+    if (isNewChat) {
+      _saveLater(
+        chat.set({
+          'title': question,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }),
+      );
     }
 
     setState(() {
@@ -108,19 +125,15 @@ class _AiScreenState extends State<AiScreen> {
       // ユーザーのメッセージを保存
       // =====================================================
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .collection('messages')
-          .add({
-            'role': 'user',
-            'text': question,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
+      _saveLater(
+        chat.collection('messages').add({
+          'role': 'user',
+          'text': question,
+          'createdAt': FieldValue.serverTimestamp(),
+        }),
+      );
 
-      // AIに質問する（キーは Firebase の中にあり、アプリには入っていない）
+      // AIに質問する（Cloudflare の中継を通す）
       // それまでのやりとりも送る（「さっきの続き」が通じるように）
       // いま足した自分の質問は、いちばん後ろにあるので外す
       final reply = await AiTutor.ask(
@@ -129,46 +142,28 @@ class _AiScreenState extends State<AiScreen> {
         history: _messages.sublist(0, _messages.length - 1),
       );
 
-      if (!mounted) return;
+      // AIの回答を保存する（会話が消されていたら、保存しない）
+      final batch = FirebaseFirestore.instance.batch();
+      batch.update(chat, {'updatedAt': FieldValue.serverTimestamp()});
+      batch.set(chat.collection('messages').doc(), {
+        'role': 'assistant',
+        'text': reply,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      _saveLater(batch.commit());
+
+      // 待つあいだに、この会話から離れていたら、画面には出さない
+      if (!mounted || _chatId != chatId) return;
 
       setState(() {
         _messages.add(AiChatMessage(isUser: false, text: reply));
         _isLoading = false;
       });
-
-      // =================================================
-      // AIの回答を保存
-      // =================================================
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .collection('messages')
-          .add({
-            'role': 'assistant',
-            'text': reply,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-
-      // =================================================
-      // 最終更新日時を更新
-      // =================================================
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('ai_history')
-          .doc(_chatId)
-          .set({
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
     } catch (e, stackTrace) {
       debugPrint(e.toString());
       debugPrint(stackTrace.toString());
 
-      if (!mounted) return;
+      if (!mounted || _chatId != chatId) return;
 
       setState(() {
         _isLoading = false;
@@ -344,7 +339,7 @@ class _AiScreenState extends State<AiScreen> {
                           // ============================================
                           Padding(
                             padding: const EdgeInsets.only(left: 3),
-                            child: const Text(
+                            child: Text(
                               "学習の悩みをAIに相談しよう",
                               style: TextStyle(
                                 fontSize: 19,
@@ -375,7 +370,7 @@ class _AiScreenState extends State<AiScreen> {
                             padding: const EdgeInsets.only(left: 2),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.lightbulb_outline,
                                   color: AppColors.primary,
                                   size: 18,
@@ -409,7 +404,7 @@ class _AiScreenState extends State<AiScreen> {
 
               AiChatInputBar(
                 controller: _textController,
-                onSend: askGemini,
+                onSend: _askAi,
                 isLoading: _isLoading,
                 hasStartedChat: _hasStartedChat,
                 onImageSelected: (image) {
@@ -427,13 +422,17 @@ class _AiScreenState extends State<AiScreen> {
 
   // 質問例（アイコンと文章）
   // アイコンの色は、中身に合わせていろいろな色にする（やる気の炎は赤）
-  static const List<(IconData, String, Color)> _questionExamples = [
+  // （AIサポートの見た目は変えないので、緑・オレンジ・赤は前の色のまま）
+  static const _green = Color(0xFF2EAD6B);
+  static const _orange = Color(0xFFF2994A);
+  static const _red = Color(0xFFE5484D);
+  static List<(IconData, String, Color)> get _questionExamples => [
     (Icons.menu_book_outlined, "効率的な勉強方法を教えて", AppColors.primary),
-    (Icons.quiz_outlined, "この問題を解説して", AppColors.green),
-    (Icons.calendar_month_outlined, "一週間の学習計画を立てて", AppColors.orange),
+    (Icons.quiz_outlined, "この問題を解説して", _green),
+    (Icons.calendar_month_outlined, "一週間の学習計画を立てて", _orange),
     (Icons.psychology_alt_outlined, "暗記のコツを教えて", AppColors.primary),
-    (Icons.trending_up_outlined, "集中力を上げる方法は？", AppColors.green),
-    (Icons.local_fire_department_outlined, "やる気を維持する方法は？", AppColors.red),
+    (Icons.trending_up_outlined, "集中力を上げる方法は？", _green),
+    (Icons.local_fire_department_outlined, "やる気を維持する方法は？", _red),
   ];
 
   // ==============================================================

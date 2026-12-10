@@ -5,17 +5,19 @@
 // 開き方: Link 画面の「ユーザー検索」
 // ・名前かユーザーIDの最初の文字でユーザーを検索し、タップで相手のプロフィール（user_profile_screen.dart）へ
 //   （「@」だけでは全員が出ないように、IDでは探さない）
+// ・検索する前は、自分と同じ学習目標の人を5人まで出す
 // ・自分は結果に出さない
 // ・学年・職種と学習目標で絞り込める（文字を入れずに、絞り込みだけでも探せる）
 // ======================================================================
 
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/link/user_profile_screen.dart';
 import 'dart:async';
-import 'package:study_support_app/screens/notification/notification_screen.dart';
+import 'package:study_support_app/screens/notification/notification_bell.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/data/profile_options.dart';
@@ -77,12 +79,11 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = context.pal.page;
+    final bgColor = context.pal.card;
     final cardColor = context.pal.card;
-    final textColor = isDark ? Colors.white70 : Colors.black87;
-    final fieldColor = context.pal.card;
-    final hintColor = isDark ? Colors.white38 : Colors.black38;
+    final textColor = context.pal.text;
+    final fieldColor = context.pal.primarySoft;
+    final hintColor = context.pal.muted;
 
     // 丸い入力欄の枠（ふだんは薄い線、入力中は青い線）
     OutlineInputBorder pill(Color color, double width) => OutlineInputBorder(
@@ -112,23 +113,15 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 7),
-            child: IconButton(
-              icon: Icon(Icons.notifications_none, color: textColor),
-              // 通知画面へ
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const NotificationScreen(),
-                  ),
-                );
-              },
+            child: NotificationBellButton(
+              color: textColor,
+              badgeBorderColor: context.pal.card,
             ),
           ),
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.fromLTRB(17, 14, 17, 0),
+        padding: const EdgeInsets.fromLTRB(17, 4, 17, 0),
         child: Column(
           children: [
             // ==========================================
@@ -152,7 +145,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
                 ),
                 prefixIcon: Padding(
                   padding: const EdgeInsets.only(left: 12, right: 4),
-                  child: Icon(Icons.search_rounded, color: hintColor),
+                  child: AppIcon(AppIcons.magnifyingGlass, color: hintColor),
                 ),
                 prefixIconConstraints: const BoxConstraints(minWidth: 44),
                 suffixIcon: searchController.text.isEmpty
@@ -160,13 +153,13 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
                     : IconButton(
                         tooltip: "消す",
                         onPressed: _clearSearch,
-                        icon: Icon(
-                          Icons.cancel_rounded,
+                        icon: AppIcon(
+                          AppIcons.xCircleFill,
                           size: 20,
                           color: hintColor,
                         ),
                       ),
-                // ふだんは枠線なし（白い面だけで浮かせる）。入力中は青い枠
+                // ふだんは枠線なし（うすい青の面）。入力中は青い枠
                 border: pill(Colors.transparent, 0),
                 enabledBorder: pill(Colors.transparent, 0),
                 focusedBorder: pill(AppColors.primary, 1.5),
@@ -225,7 +218,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
   }
 }
 
-class UserList extends StatelessWidget {
+class UserList extends StatefulWidget {
   final String searchText;
 
   // 絞り込み（指定しないときは null）
@@ -234,7 +227,60 @@ class UserList extends StatelessWidget {
 
   const UserList({super.key, required this.searchText, this.grade, this.goal});
 
-  static const Color _blue = AppColors.primary;
+  @override
+  State<UserList> createState() => _UserListState();
+}
+
+class _UserListState extends State<UserList> {
+  String get searchText => widget.searchText;
+  String? get grade => widget.grade;
+  String? get goal => widget.goal;
+
+  // まだ何も検索していないか（同じ目標の人を出す）
+  bool get _isIdle => searchText.isEmpty && !_hasFilter;
+
+  // 検索の結果（条件が変わったときだけ読み直す）
+  late Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _result =
+      _load();
+
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _load() =>
+      _isIdle ? _suggestUsers() : searchUsers();
+
+  @override
+  void didUpdateWidget(covariant UserList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searchText != searchText ||
+        oldWidget.grade != grade ||
+        oldWidget.goal != goal) {
+      _result = _load();
+    }
+  }
+
+  // 検索する前に出す、自分と同じ学習目標の人（5人まで）
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>>
+  _suggestUsers() async {
+    final myUid = FirebaseAuth.instance.currentUser?.uid;
+    if (myUid == null) return [];
+
+    try {
+      final users = FirebaseFirestore.instance.collection("users");
+      final myGoal = (await users.doc(myUid).get()).data()?["goal"];
+      if (!ProfileOptions.isGoal(myGoal)) return [];
+
+      final snapshot = await users
+          .where("goal", isEqualTo: myGoal)
+          .limit(10)
+          .get();
+      return snapshot.docs
+          .where((doc) => doc.id != myUid && !BlockList.isBlocked(doc.id))
+          .take(5)
+          .toList();
+    } catch (e) {
+      // 読めなくても検索はできるので、ふつうの案内を出す
+      debugPrint("同じ目標の人を読み込めませんでした: $e");
+      return [];
+    }
+  }
 
   bool get _hasFilter => grade != null || goal != null;
 
@@ -323,51 +369,32 @@ class UserList extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final cardColor = context.pal.card;
+    final textColor = context.pal.text;
 
-    final textColor = isDark ? Colors.white70 : Colors.black87;
-
-    final subtitleColor = isDark ? Colors.white60 : Colors.black45;
-
-    final borderColor = isDark ? Colors.grey.shade800 : AppColors.border;
-
-    final dividerColor = isDark ? Colors.grey.shade800 : AppColors.divider;
-
-    // ==========================================
-    // まだ検索していない場合
-    // ==========================================
-    if (searchText.isEmpty && !_hasFilter) {
-      return _buildMessage(
-        icon: Icons.person_search_outlined,
-        // 1行が長いと変なところで折り返すので、短く区切る
-        text: "名前・ユーザーIDを入れるか\n学年や目標で絞り込んで\n学習仲間を探しましょう",
-        isDark: isDark,
-      );
-    }
+    final subtitleColor = context.pal.secondary;
 
     // ==========================================
     // 検索実行
     // ==========================================
     return FutureBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
-      future: searchUsers(),
+      future: _result,
       builder: (context, snapshot) {
         // ------------------------------------------
         // エラー
         // ------------------------------------------
         if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              "エラーが発生しました\n${snapshot.error}",
-              textAlign: TextAlign.center,
-              style: TextStyle(color: textColor),
-            ),
+          return const EmptyMessage(
+            icon: AppIcons.cloudSlash,
+            text: "ユーザーを読み込めませんでした",
+            subText: "通信の状態を確かめて、もう一度お試しください",
           );
         }
 
         // ------------------------------------------
         // 読み込み中
         // ------------------------------------------
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        // （検索しなおしている間は、前の結果を出しておく）
+        if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -379,9 +406,18 @@ class UserList extends StatelessWidget {
         // ------------------------------------------
         // ユーザーが見つからない
         // ------------------------------------------
+        if (users.isEmpty && _isIdle) {
+          return _buildMessage(
+            icon: AppIcons.userFocus,
+            // 1行が長いと変なところで折り返すので、短く区切る
+            text: "名前・ユーザーIDを入れるか\n学年や目標で絞り込んで\n学習仲間を探しましょう",
+            isDark: isDark,
+          );
+        }
+
         if (users.isEmpty) {
           return _buildMessage(
-            icon: Icons.search_off_rounded,
+            icon: AppIcons.magnifyingGlassMinus,
             text: searchText.isEmpty
                 ? "絞り込みに合うユーザーは\n見つかりませんでした"
                 : "「$searchText」に一致するユーザーは\n見つかりませんでした",
@@ -390,7 +426,7 @@ class UserList extends StatelessWidget {
         }
 
         // ==========================================
-        // ユーザー一覧（1つのカードにまとめ、行の間を線で区切る）
+        // ユーザー一覧（枠や線は使わず、白い面に直接並べる）
         // ==========================================
         return ListView(
           padding: const EdgeInsets.only(bottom: 24),
@@ -398,23 +434,19 @@ class UserList extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
-                "${users.length}件",
-                style: TextStyle(fontSize: 12, color: subtitleColor),
+                _isIdle ? "同じ目標の人" : "${users.length}件",
+                style: _isIdle
+                    ? TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      )
+                    : TextStyle(fontSize: 12, color: subtitleColor),
               ),
             ),
 
-            Container(
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(18),
-              ),
-
-              // 枠線は中身の上に描く（中の行の色で、角の枠線が隠れないように）
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: borderColor),
-              ),
-              clipBehavior: Clip.antiAlias,
+            Material(
+              color: Colors.transparent,
               child: Column(
                 children: [
                   for (var index = 0; index < users.length; index++) ...[
@@ -425,12 +457,6 @@ class UserList extends StatelessWidget {
                       textColor: textColor,
                       subtitleColor: subtitleColor,
                     ),
-                    if (index < users.length - 1)
-                      Container(
-                        height: 1,
-                        margin: const EdgeInsets.only(left: 70),
-                        color: dividerColor,
-                      ),
                   ],
                 ],
               ),
@@ -442,7 +468,7 @@ class UserList extends StatelessWidget {
   }
 
   // ==========================================
-  // ユーザー1人分の行（アイコン・名前・ID・メール・矢印。行全体を押せる）
+  // ユーザー1人分の行（アイコン・名前・ID・矢印。行全体を押せる）
   // ==========================================
   Widget _buildUserRow({
     required BuildContext context,
@@ -455,7 +481,6 @@ class UserList extends StatelessWidget {
 
     final String name = data["name"] ?? "名前なし";
     final String userId = data["userId"] ?? "";
-    final String email = data["email"] ?? "";
     final String icon = data["icon"] ?? "";
 
     // 学年・目標（一覧からえらんだものだけ出す）
@@ -479,7 +504,7 @@ class UserList extends StatelessWidget {
           );
         },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          padding: const EdgeInsets.fromLTRB(4, 11, 2, 11),
           child: Row(
             children: [
               // ==========================================
@@ -487,20 +512,20 @@ class UserList extends StatelessWidget {
               // ==========================================
               icon.isNotEmpty
                   ? CircleAvatar(
-                      radius: 22,
+                      radius: 26,
                       backgroundImage: NetworkImage(icon),
                     )
                   : CircleAvatar(
-                      radius: 22,
+                      radius: 26,
                       // ダークモードでも同じうすい青（ユーザーアイコンの色は変えない）
                       backgroundColor: AppColors.primarySoft,
-                      child: const Icon(Icons.person, color: _blue),
+                      child: NoPhotoMark(diameter: 52),
                     ),
 
               const SizedBox(width: 12),
 
               // ==========================================
-              // 名前・ユーザーID・メール
+              // 名前・ユーザーID・学年と目標
               // ==========================================
               Expanded(
                 child: Column(
@@ -511,7 +536,7 @@ class UserList extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: textColor,
                       ),
@@ -531,18 +556,11 @@ class UserList extends StatelessWidget {
                         tags,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.primary,
+                          color: context.pal.primaryText,
                           fontWeight: FontWeight.w600,
                         ),
-                      ),
-                    if (email.isNotEmpty)
-                      Text(
-                        email,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: subtitleColor),
                       ),
                   ],
                 ),
@@ -551,8 +569,8 @@ class UserList extends StatelessWidget {
               // ==========================================
               // 矢印
               // ==========================================
-              Icon(
-                Icons.chevron_right_rounded,
+              AppIcon(
+                AppIcons.caretRight,
                 size: 22,
                 color: isDark ? Colors.white38 : Colors.black26,
               ),
