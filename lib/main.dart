@@ -13,7 +13,6 @@
 import 'dart:async';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/home/home_screen.dart';
 import 'package:study_support_app/screens/plan/plan_screen.dart';
@@ -34,6 +33,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
 import 'package:study_support_app/services/current_subject.dart';
@@ -212,26 +212,40 @@ class MyApp extends StatelessWidget {
               seedColor: AppColors.primary,
               brightness: Brightness.light,
             ).copyWith(primary: AppColors.primary, onPrimary: Colors.white),
-            textTheme: GoogleFonts.notoSansJpTextTheme(),
+            // 字体は、スマホに入っている字（日本語は Noto Sans CJK、英数字は Roboto）
+            // ・前は Noto Sans JP をネットから読んでいたが、細字・太字が正しく出ず、
+            //   はじめに開いたときに字が切りかわるため、やめた（2026-12-11）
+            // ・Instagram・Threads と同じやり方
             // 「…」を押すと出るメニュー（カードと同じ色・角丸）
             // 戻る矢印は、全画面で角の丸い形に
             actionIconTheme: ActionIconThemeData(
               backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowLeft),
             ),
             // 上の帯は、スクロールしても色や影を変えない
+            // 全画面で同じ位置にそろえる（決まりは DESIGN.md）
+            // ・名前は左寄せ。タブの画面は左はし 17、戻る矢印がある画面は矢印のすぐ右
+            //   （戻る矢印がある画面では、各画面で titleSpacing: 0 にする）
+            // ・右のアイコンは、大きさ 25、右はしから 7 あける
             appBarTheme: const AppBarTheme(
+              centerTitle: false,
+              titleSpacing: 17,
+              actionsPadding: EdgeInsets.only(right: 7),
+              actionsIconTheme: IconThemeData(size: 25, color: Colors.black87),
               scrolledUnderElevation: 0,
               surfaceTintColor: Colors.transparent,
             ),
-            // たしかめる小さな画面・下から出る画面の角の丸さ
+            // たしかめる小さな画面は角丸12、下から出る画面は上の角16（2026-12-12。そろえた）
+            // 色をうすく重ねない（surfaceTint なし）
             dialogTheme: DialogThemeData(
+              surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
             bottomSheetTheme: const BottomSheetThemeData(
+              surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
               ),
             ),
             popupMenuTheme: PopupMenuThemeData(
@@ -271,29 +285,42 @@ class MyApp extends StatelessWidget {
               backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowLeft),
             ),
             // 上の帯は、スクロールしても色や影を変えない
+            // 全画面で同じ位置にそろえる（決まりは DESIGN.md）
+            // ・名前は左寄せ。タブの画面は左はし 17、戻る矢印がある画面は矢印のすぐ右
+            //   （戻る矢印がある画面では、各画面で titleSpacing: 0 にする）
+            // ・右のアイコンは、大きさ 25、右はしから 7 あける
             appBarTheme: const AppBarTheme(
+              centerTitle: false,
+              titleSpacing: 17,
+              actionsPadding: EdgeInsets.only(right: 7),
+              actionsIconTheme: IconThemeData(size: 25, color: Colors.white),
               scrolledUnderElevation: 0,
               surfaceTintColor: Colors.transparent,
             ),
-            // たしかめる小さな画面・下から出る画面の角の丸さ
+            // たしかめる小さな画面は角丸12、下から出る画面は上の角16（2026-12-12。そろえた）
+            // 色をうすく重ねない（surfaceTint なし）
             dialogTheme: DialogThemeData(
+              surfaceTintColor: Colors.transparent,
+              // 暗い画面では、うしろと分かるよう細い線をつける（HomeTone.line と同じ色）
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFF2C3035), width: 0.5),
               ),
             ),
             bottomSheetTheme: const BottomSheetThemeData(
+              surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
               ),
             ),
             popupMenuTheme: PopupMenuThemeData(
-              color: const Color(0xFF2A2A2A),
+              color: const Color(0xFF26292E),
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            scaffoldBackgroundColor: const Color(0xFF121212),
+            scaffoldBackgroundColor: const Color(0xFF0D1014),
             // 全体の背景を黒ベースに
 
             // ダークモード時のボトムナビゲーションの色を統一
@@ -303,9 +330,8 @@ class MyApp extends StatelessWidget {
               unselectedItemColor: Colors.white60,
             ),
 
-            textTheme: GoogleFonts.notoSansJpTextTheme(
-              ThemeData.dark().textTheme, // ダークモード用の文字色を適用
-            ),
+            // 字体は、明るい画面と同じく、スマホに入っている字
+            textTheme: ThemeData.dark().textTheme,
             progressIndicatorTheme: ProgressIndicatorThemeData(
               color: AppColors.primary,
             ),
@@ -493,65 +519,52 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   Widget build(BuildContext context) {
-    // Flutterのテーマから現在の明るさを直接取得（確実に連動します）
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    // 下のメニュー（画面のはしまで広がる帯。名前は出さず、アイコンだけ）
+    // ・色は黒（2026-12-12）。えらんでいるものは塗りのアイコン
+    // ・名前は、画面の読み上げで伝える
+    final items = [
+      (AppIcons.house, AppIcons.houseFill, "ホーム"),
+      (AppIcons.calendarBlank, AppIcons.calendarBlankFill, "学習計画"),
+      (AppIcons.usersThree, AppIcons.usersThreeFill, "Link"),
+      (AppIcons.chartBar, AppIcons.chartBarFill, "学習記録"),
+      (AppIcons.user, AppIcons.userFill, "マイページ"),
+    ];
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : null,
+      backgroundColor: HomeTone.bg(context),
       body: IndexedStack(index: _selectedIndex, children: _screens),
-      bottomNavigationBar: Material(
-        color: barColor,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(
-                color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-                width: 0.5,
-              ),
+      // 上は線ではなく、Instagram のような、うすい影で分ける（2026-12-12）
+      // ・暗い画面では影が見えないので、帯を地より少し明るい色（Instagram と同じ #1A1C1F）にする
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF1A1C1F)
+              : HomeTone.bg(context),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0x66000000)
+                  : const Color(0x12000000),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
             ),
-          ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
           child: SafeArea(
             top: false,
             child: SizedBox(
-              height: 60,
+              height: 54,
               child: Row(
                 children: [
-                  navItem(
-                    icon: AppIcons.house,
-                    selectedIcon: AppIcons.houseFill,
-                    label: "ホーム",
-                    index: 0,
-                    isDark: isDark,
-                  ),
-                  navItem(
-                    icon: AppIcons.calendarBlank,
-                    selectedIcon: AppIcons.calendarBlankFill,
-                    label: "学習計画",
-                    index: 1,
-                    isDark: isDark,
-                  ),
-                  navItem(
-                    icon: AppIcons.usersThree,
-                    selectedIcon: AppIcons.usersThreeFill,
-                    label: "Link",
-                    index: 2,
-                    isDark: isDark,
-                  ),
-                  navItem(
-                    icon: AppIcons.chartBar,
-                    selectedIcon: AppIcons.chartBarFill,
-                    label: "学習記録",
-                    index: 3,
-                    isDark: isDark,
-                  ),
-                  navItem(
-                    icon: AppIcons.user,
-                    selectedIcon: AppIcons.userFill,
-                    label: "マイページ",
-                    index: 4,
-                    isDark: isDark,
-                  ),
+                  for (var i = 0; i < items.length; i++)
+                    navItem(
+                      icon: items[i].$1,
+                      selectedIcon: items[i].$2,
+                      label: items[i].$3,
+                      index: i,
+                    ),
                 ],
               ),
             ),
@@ -566,16 +579,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     required IconData selectedIcon,
     required String label,
     required int index,
-    required bool isDark,
   }) {
     final selected = _selectedIndex == index;
-
-    // 選択中・非選択中の色をダークモードに応じて分岐
-    // 選んでいるものはテーマの色で、アイコンは塗り、名前は太字
-    // ほかは灰色の線のアイコン
-    final selectedColor = AppColors.navSelected;
-    final unselectedColor = AppColors.navUnselectedIcon;
-    final unselectedTextCol = AppColors.navUnselectedText;
+    final color = context.pal.text;
 
     return Expanded(
       // 画面の読み上げで、ボタンであることと、選んでいるかが伝わるように
@@ -596,35 +602,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                 child: child,
               );
             },
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: AppIcon(
-                    selected ? selectedIcon : icon,
-                    size: 26,
-                    color: selected ? selectedColor : unselectedColor,
-                  ),
-                ),
-                const SizedBox(height: 0),
-                Text(
-                  label,
-                  // スマホの文字を大きくしていても、2行にならないように
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textScaler: MediaQuery.textScalerOf(
-                    context,
-                  ).clamp(maxScaleFactor: 1.15),
-                  style: GoogleFonts.notoSansJp(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-                    letterSpacing: -0.2,
-                    color: selected ? selectedColor : unselectedTextCol,
-                  ),
-                ),
-              ],
+            child: Center(
+              child: AppIcon(
+                selected ? selectedIcon : icon,
+                size: 27,
+                color: color,
+              ),
             ),
           ),
         ),

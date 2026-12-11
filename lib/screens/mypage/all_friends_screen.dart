@@ -11,6 +11,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/link/user_profile_screen.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -27,12 +28,11 @@ class AllFriendsScreen extends StatelessWidget {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
 
@@ -45,8 +45,12 @@ class AllFriendsScreen extends StatelessWidget {
 
         title: Text(
           '友達',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
             color: p.text,
           ),
@@ -166,10 +170,10 @@ class _FriendRow extends StatelessWidget {
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 26,
-                  backgroundColor: AppColors.primarySoft,
+                  radius: 28,
+                  backgroundColor: HomeTone.fill(context),
                   backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-                  child: icon.isEmpty ? NoPhotoMark(diameter: 52) : null,
+                  child: icon.isEmpty ? NoPhotoMark(diameter: 56) : null,
                 ),
 
                 const SizedBox(width: 12),
@@ -184,7 +188,7 @@ class _FriendRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                           color: p.text,
                         ),
                       ),
@@ -193,7 +197,7 @@ class _FriendRow extends StatelessWidget {
                           id,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: p.secondary),
+                          style: TextStyle(fontSize: 14, color: p.secondary),
                         ),
                     ],
                   ),

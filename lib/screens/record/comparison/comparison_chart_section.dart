@@ -1,5 +1,8 @@
 // ======================================================================
-// 【部品】学習時間の比較（週／月／年。合計の横の棒・差と、棒グラフ）
+// 【部品】学習時間の比較（週／月／年。あなた VS 相手のカードと、棒グラフ）
+//
+// ・案1「向かい合う2人」（2026-12-11）：上のカードに、左右に2人のアイコン・名前・合計、
+//   2人の合計を1本の帯で、その下に差。その下に「相手を変える」、週・月・年、2本ずつの棒
 //
 // 主なクラス: ComparisonChartSection
 // ・「あなた」と「全体平均」の学習時間を、棒を2本ならべて比べる
@@ -11,7 +14,7 @@
 //   （相手の今日の分は、相手のアプリが保存した値）
 // ・あなたの今日の分は、タイマーの今の値（todayStudySeconds）を使う
 // ・記録は「比較する」を押したときに読む
-// ・見た目は「自分の記録」のグラフ（study_time_chart_section.dart）とそろえる
+// ・週・月・年の切りかえと前後の矢印は「自分の記録」（my_record_screen.dart）とそろえる
 // ・使うデータ: users, users/{uid}/studyRecords
 // ・旧ファイル名: comparison_screen3.dart
 // ======================================================================
@@ -21,8 +24,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/time_spans.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/empty_message.dart';
@@ -43,6 +47,10 @@ class ComparisonChartSection extends StatefulWidget {
   final String? grade;
   final String? goal;
 
+  // 上のカードの「比較する」／「相手を変える」を押したとき
+  final VoidCallback onCompare;
+  final VoidCallback onChangePartner;
+
   const ComparisonChartSection({
     super.key,
     required this.totalSeconds,
@@ -51,6 +59,8 @@ class ComparisonChartSection extends StatefulWidget {
     this.partner,
     this.grade,
     this.goal,
+    required this.onCompare,
+    required this.onChangePartner,
   });
 
   @override
@@ -103,9 +113,19 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
   static const _weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 
-  // 全体平均の棒の色（明るい画面では、白の上でも見える濃さの灰色）
-  static Color get _averageColor =>
-      AppColors.isDark ? const Color(0xFFBDBDBD) : const Color(0xFF8E959C);
+  // 相手（全体平均・選んだ人）の棒と帯の色（うすいオレンジ。平均のしるしと同じ色の仲間）
+  static Color get _otherColor => AppColors.isDark
+      ? AppColors.orange.withValues(alpha: 0.75)
+      : const Color(0xFFF5B48C);
+
+  // 自分のアイコン（上のカードに出す。自分のプロフィールだけを1回読む）
+  late final Future<DocumentSnapshot<Map<String, dynamic>>>? _myProfile =
+      FirebaseAuth.instance.currentUser == null
+      ? null
+      : FirebaseFirestore.instance
+            .collection("users")
+            .doc(FirebaseAuth.instance.currentUser!.uid)
+            .get();
 
   bool get _showAverage => widget.comparisonTarget == "全体のユーザー";
 
@@ -479,139 +499,387 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // 今日の学習時間が変わるたびに描き直す
+    return ValueListenableBuilder<int>(
+      valueListenable: todayStudySeconds,
+      builder: (context, todaySeconds, child) => _buildBody(todaySeconds),
+    );
+  }
 
-    final cardColor = context.pal.card;
+  // 選んだ相手が、学習記録を非公開にしているか
+  bool get _partnerIsPrivate =>
+      !_showAverage && _privateUids.contains(widget.partner?.uid);
 
-    final textColor = isDark ? Colors.white : Colors.black87;
+  Widget _buildBody(int todaySeconds) {
+    final p = context.pal;
+    final ready =
+        widget.isCompared && !isLoading && !hasError && !_partnerIsPrivate;
 
-    final secondaryColor = isDark ? Colors.white70 : Colors.black54;
+    final buckets = _buckets();
+    final days = [for (final b in buckets) ...b.days];
 
-    // 「比較する」を押すまでは、案内だけを出す
-    if (!widget.isCompared) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 36),
-        child: EmptyMessage(
-          icon: AppIcons.chartBar,
-          text: "「比較する」を押すと、ここに結果が出ます",
-        ),
-      );
-    }
+    // 期間の合計（平均は、日ごとではなく合計から出す。切り捨てのずれをなくすため）
+    final myTotal = ready ? _mySeconds(days, todaySeconds) : null;
+    final otherTotal = ready && _showOther ? _otherSeconds(days) : null;
 
-    final partner = widget.partner;
-    if (!isLoading &&
-        !hasError &&
-        !_showAverage &&
-        _privateUids.contains(partner?.uid)) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 36),
-        child: EmptyMessage(
-          icon: AppIcons.lock,
-          text: "${partner!.name}さんは、学習記録を非公開にしています",
-        ),
-      );
-    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildVersusCard(myTotal, otherTotal),
+
+        const SizedBox(height: 10),
+
+        _buildConditionRow(),
+
+        if (widget.isCompared) ...[
+          const SizedBox(height: 12),
+          // まとまりの間は、箱でなく細い線で分ける（ホームと同じ）
+          const HairDivider(),
+          const SizedBox(height: 4),
+
+          // 週・月・年と、前・次の期間（「自分の記録」と同じ形）
+          Row(children: [_periodTabs(), const Spacer(), _mover()]),
+
+          const SizedBox(height: 8),
+
+          if (isLoading)
+            const SizedBox(
+              height: 280,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (hasError)
+            SizedBox(
+              height: 280,
+              child: EmptyMessage(
+                text: "記録を読み込めませんでした",
+                subText: "通信の状態を確かめてください",
+                actionLabel: "もう一度読み込む",
+                onAction: _loadRecords,
+              ),
+            )
+          else if (_partnerIsPrivate)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 36),
+              child: EmptyMessage(
+                text: "${widget.partner!.name}さんは、学習記録を非公開にしています",
+              ),
+            )
+          else
+            _buildChartArea(
+              buckets,
+              todaySeconds,
+              p.text,
+              p.secondary,
+              p.isDark,
+            ),
+        ],
+      ],
+    );
+  }
+
+  // ==============================================================
+  // あなた VS 相手（いちばん上。箱で囲まず、白い地にそのまま並べる）
+  // ・左右に2人のアイコン・名前・合計。下に2人の合計を1本の帯で、その下に差
+  // ・「比較する」を押す前は、合計の代わりに「--」と「比較する」のボタン
+  // ==============================================================
+
+  Widget _buildVersusCard(int? mine, int? other) {
+    final p = context.pal;
+    final periodName = _offset == 0
+        ? ["今週", "今月", "今年"][selectedPeriod]
+        : _periodDateText();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
+      child: Column(
+        children: [
+          Text(
+            widget.isCompared ? "$periodNameの合計" : "くらべてみよう",
+            style: TextStyle(
+              color: p.secondary,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _person(
+                  avatar: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                    future: _myProfile,
+                    builder: (context, snapshot) => PartnerAvatar(
+                      icon: (snapshot.data?.data()?["icon"] ?? "").toString(),
+                      radius: 26,
+                    ),
+                  ),
+                  name: "あなた",
+                  seconds: mine,
+                  color: AppColors.primaryInk,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: Text(
+                  "VS",
+                  style: TextStyle(
+                    fontFamily: 'Roboto',
+                    color: p.muted,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _person(
+                  avatar: _showAverage
+                      ? _averageMark(26)
+                      : widget.partner != null
+                      ? PartnerAvatar(icon: widget.partner!.icon, radius: 26)
+                      : _averageMark(26),
+                  name: _otherLabel,
+                  seconds: other,
+                  color: p.text,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (!widget.isCompared)
+            // 押すまでは記録を読まない
+            SizedBox(
+              width: double.infinity,
+              // ホームの青いボタンと同じ形（高さ44・角丸10）
+              height: 44,
+              child: ElevatedButton(
+                onPressed: widget.onCompare,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  "比較する",
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+            )
+          else ...[
+            _splitBar(mine, other),
+            const SizedBox(height: 12),
+            _differenceLine(mine, other),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // 1人分（アイコン・名前・合計）
+  Widget _person({
+    required Widget avatar,
+    required String name,
+    required int? seconds,
+    required Color color,
+  }) {
+    final p = context.pal;
 
     return Column(
       children: [
-        _card(
-          cardColor,
-          isDark,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "学習時間の比較",
-                style: TextStyle(
-                  color: textColor,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+        avatar,
+        const SizedBox(height: 6),
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: p.text,
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 32,
+          child: seconds == null
+              ? Text(
+                  "--",
+                  style: TextStyle(
+                    fontFamily: 'Roboto',
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: p.muted,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w500,
+                  ),
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _timeText(_formatSeconds(seconds), color, 20),
                 ),
-              ),
+        ),
+      ],
+    );
+  }
 
-              const SizedBox(height: 14),
+  // みんなの平均のしるし（灰色の丸に、オレンジの3人のアイコン。相手のアイコンと同じ灰色）
+  Widget _averageMark(double radius) {
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: HomeTone.fill(context),
+      child: AppIcon(
+        AppIcons.usersThree,
+        size: radius * 1.05,
+        color: AppColors.orange,
+      ),
+    );
+  }
 
-              _buildPeriodSelector(textColor, isDark),
+  // 2人の合計を1本の帯で（左があなた、右が相手）
+  Widget _splitBar(int? mine, int? other) {
+    final a = mine ?? 0;
+    final b = other ?? 0;
 
-              const SizedBox(height: 4),
-
-              // ------------------------------------------------------
-              // 前・次の期間へ（「学習記録の推移」と同じ形）
-              // ------------------------------------------------------
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: SizedBox(
+        height: 10,
+        child: a + b == 0
+            ? ColoredBox(color: HomeTone.fill(context))
+            : Row(
                 children: [
-                  IconButton(
-                    onPressed: () => setState(() {
-                      _offset--;
-                      _touchedIndex = -1;
-                    }),
-                    icon: AppIcon(AppIcons.caretLeft, color: textColor),
-                  ),
-                  Text(
-                    _periodDateText(),
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w500,
+                  if (a > 0)
+                    Expanded(
+                      flex: a,
+                      child: ColoredBox(color: AppColors.primary),
                     ),
-                  ),
-                  IconButton(
-                    // 記録のない、先の期間へは進めない
-                    onPressed: _offset >= 0
-                        ? null
-                        : () => setState(() {
-                            _offset++;
-                            _touchedIndex = -1;
-                          }),
-                    color: textColor,
-                    disabledColor: textColor.withValues(alpha: 0.35),
-                    icon: const AppIcon(AppIcons.caretRight),
+                  if (a > 0 && b > 0) const SizedBox(width: 3),
+                  if (b > 0)
+                    Expanded(
+                      flex: b,
+                      child: ColoredBox(color: _otherColor),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  // 差（「平均より ○分 多い／少ない」）。多いときは緑、少ないときは赤
+  Widget _differenceLine(int? mine, int? other) {
+    final p = context.pal;
+
+    if (mine == null || other == null) {
+      return SizedBox(
+        height: 24,
+        child: isLoading
+            ? const Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : null,
+      );
+    }
+
+    final diff = mine - other;
+    final who = _showAverage ? "平均" : "相手";
+    final color = diff < 0 ? AppColors.red : AppColors.green;
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(
+            diff > 0
+                ? AppIcons.trendUp
+                : diff < 0
+                ? AppIcons.trendDown
+                : AppIcons.arrowRight,
+            color: diff == 0 ? p.secondary : color,
+            size: 18,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            diff == 0
+                ? "$whoと同じです"
+                : "$whoより ${_formatSeconds(diff.abs())} ${diff > 0 ? "多い" : "少ない"}",
+            style: TextStyle(
+              color: diff == 0 ? p.secondary : color,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // だれとくらべているか ＋「相手を変える」
+  Widget _buildConditionRow() {
+    final p = context.pal;
+    final partner = widget.partner;
+
+    final String text;
+    if (!_showAverage) {
+      text = partner == null
+          ? "相手を選んでください"
+          : partner.userId.isEmpty
+          ? "${partner.name}さん"
+          : "${partner.name}さん（${partner.userId}）";
+    } else {
+      final filters = [?widget.grade, ?widget.goal];
+      final who = filters.isEmpty ? "全体" : filters.join("・");
+      text = widget.isCompared && !isLoading && !hasError
+          ? "$who・$userCount人の平均"
+          : "$whoの平均";
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: p.secondary,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        // 灰色のボタン（マイページの「プロフィールを編集」と同じ。高さ36・角丸8）
+        Material(
+          color: HomeTone.fill(context),
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: widget.onChangePartner,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(AppIcons.arrowClockwise, size: 15, color: p.text),
+                  const SizedBox(width: 5),
+                  Text(
+                    "相手を変える",
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
-
-              const SizedBox(height: 8),
-
-              if (isLoading)
-                const SizedBox(
-                  height: 300,
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              else if (hasError)
-                SizedBox(
-                  height: 300,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const EmptyMessage(
-                        icon: AppIcons.cloudSlash,
-                        text: "記録を読み込めませんでした",
-                        subText: "通信の状態を確かめてください",
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: _loadRecords,
-                        child: const Text("もう一度読み込む"),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                // 今日の学習時間が変わるたびに描き直す
-                ValueListenableBuilder<int>(
-                  valueListenable: todayStudySeconds,
-                  builder: (context, todaySeconds, child) {
-                    return _buildChartArea(
-                      todaySeconds,
-                      textColor,
-                      secondaryColor,
-                      isDark,
-                    );
-                  },
-                ),
-            ],
+            ),
           ),
         ),
       ],
@@ -619,46 +887,31 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   }
 
   Widget _buildChartArea(
+    List<_Bucket> buckets,
     int todaySeconds,
     Color textColor,
     Color secondaryColor,
     bool isDark,
   ) {
-    final buckets = _buckets();
-
     final mySeconds = buckets
         .map((b) => _mySeconds(b.days, todaySeconds))
         .toList();
 
     final averageSeconds = buckets.map((b) => _otherSeconds(b.days)).toList();
 
-    // 期間の合計（平均は、日ごとではなく合計から出す。切り捨てのずれをなくすため）
-    final days = [for (final b in buckets) ...b.days];
-    final myTotal = _mySeconds(days, todaySeconds);
-    final otherTotal = _otherSeconds(days);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildVersus(myTotal, otherTotal, textColor, secondaryColor, isDark),
-
-        const SizedBox(height: 24),
-
         // ------------------------------------------------------
         // 凡例
         // ------------------------------------------------------
         Row(
-          mainAxisAlignment: MainAxisAlignment.end,
           children: [
             _legend(AppColors.primary, "あなた", secondaryColor),
             if (_showOther) ...[
               const SizedBox(width: 14),
               Flexible(
-                child: _legend(
-                  isDark ? Colors.white38 : _averageColor,
-                  _otherLabel,
-                  secondaryColor,
-                ),
+                child: _legend(_otherColor, _otherLabel, secondaryColor),
               ),
             ],
           ],
@@ -701,8 +954,8 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
         if (!_showOther) ...[
           const SizedBox(height: 10),
           Text(
-            "上の「相手を選ぶ」から相手を選ぶと、その人の棒も並びます",
-            style: TextStyle(color: secondaryColor, fontSize: 11.5),
+            "「相手を変える」から相手を選ぶと、その人の棒も並びます",
+            style: TextStyle(color: secondaryColor, fontSize: 12),
           ),
         ],
       ],
@@ -710,54 +963,92 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   }
 
   // ==============================================================
-  // 週 / 月 / 年
+  // 週 / 月 / 年（えらんでいるものに、下線。「自分の記録」と同じ形）
   // ==============================================================
 
-  Widget _buildPeriodSelector(Color textColor, bool isDark) {
-    return Container(
-      height: 36,
-      decoration: BoxDecoration(
-        color: context.pal.primarySoft,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          _periodButton("週", 0, textColor),
-          _periodButton("月", 1, textColor),
-          _periodButton("年", 2, textColor),
-        ],
-      ),
+  Widget _periodTabs() {
+    final p = context.pal;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, title) in ["週", "月", "年"].indexed)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() {
+              selectedPeriod = i;
+              // 週・月・年を切りかえたら、今の期間にもどす
+              _offset = 0;
+              _touchedIndex = -1;
+            }),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(i == 0 ? 0 : 11, 10, 11, 6),
+              child: Column(
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: selectedPeriod == i ? p.text : p.muted,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  // ホームのタブと同じ、濃い細い下線
+                  Container(
+                    width: 16,
+                    height: 1.5,
+                    color: selectedPeriod == i ? p.text : Colors.transparent,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
-  Widget _periodButton(String title, int index, Color textColor) {
-    final selected = selectedPeriod == index;
+  // 前・次の期間へ（まん中に、表示している期間）
+  Widget _mover() {
+    final p = context.pal;
+    final unit = ["週", "月", "年"][selectedPeriod];
 
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            selectedPeriod = index;
-            // 週・月・年を切りかえたら、今の期間にもどす
-            _offset = 0;
-          });
-        },
-        child: Container(
-          margin: const EdgeInsets.all(2),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Text(
-            title,
-            style: TextStyle(
-              color: selected ? Colors.white : context.pal.primaryText,
-              fontWeight: FontWeight.bold,
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: "前の$unit",
+          visualDensity: VisualDensity.compact,
+          icon: const AppIcon(AppIcons.caretLeft, size: 18),
+          color: p.secondary,
+          onPressed: () => setState(() {
+            _offset--;
+            _touchedIndex = -1;
+          }),
+        ),
+        Text(
+          _periodDateText(),
+          style: TextStyle(
+            color: p.text,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
           ),
         ),
-      ),
+        IconButton(
+          tooltip: "次の$unit",
+          visualDensity: VisualDensity.compact,
+          icon: const AppIcon(AppIcons.caretRight, size: 18),
+          color: p.secondary,
+          disabledColor: p.muted.withValues(alpha: 0.5),
+          // 記録のない、先の期間へは進めない
+          onPressed: _offset >= 0
+              ? null
+              : () => setState(() {
+                  _offset++;
+                  _touchedIndex = -1;
+                }),
+        ),
+      ],
     );
   }
 
@@ -855,8 +1146,9 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
 
     final currentIndex = _currentIndex(buckets);
 
-    final gridColor = isDark ? Colors.white12 : AppColors.divider;
-    final secondaryColor = isDark ? Colors.white70 : Colors.black54;
+    // 線と字の色は、ホームと同じ（DESIGN.md）
+    final gridColor = HomeTone.line(context);
+    final secondaryColor = context.pal.secondary;
 
     // 年は棒が12組あるので細くする
     final rodWidth = selectedPeriod == 2 ? 7.0 : (_showOther ? 14.0 : 24.0);
@@ -925,7 +1217,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                 child: Text(
                   text,
                   textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 11, color: secondaryColor),
+                  style: TextStyle(fontSize: 12, color: secondaryColor),
                 ),
               );
             },
@@ -956,7 +1248,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
                 child: Text(
                   buckets[index].label,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: labelColor),
+                  style: TextStyle(fontSize: 12, color: labelColor),
                 ),
               );
             },
@@ -983,13 +1275,8 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
             BarChartRodData(
               toY: mySeconds[index] / secondsPerUnit,
               width: rodWidth,
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: isCurrent
-                    ? [AppColors.primaryDeep, AppColors.primaryLight]
-                    : [AppColors.primary, AppColors.primaryLight],
-              ),
+              // 平らな青（グラデーションはやめた。今の棒だけ少し濃く）
+              color: isCurrent ? AppColors.primaryDeep : AppColors.primary,
               // 上も下も丸い棒
               borderRadius: BorderRadius.circular(7),
             ),
@@ -997,7 +1284,7 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
               BarChartRodData(
                 toY: averageSeconds[index] / secondsPerUnit,
                 width: rodWidth,
-                color: isDark ? Colors.white38 : _averageColor,
+                color: _otherColor,
                 borderRadius: BorderRadius.circular(7),
               ),
           ],
@@ -1010,191 +1297,17 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
   // 共通
   // ==============================================================
 
-  // あなたと相手（全体平均・選んだ人）の横の棒と、その差
-  Widget _buildVersus(
-    int mine,
-    int other,
-    Color textColor,
-    Color secondaryColor,
-    bool isDark,
-  ) {
-    final max = mine > other ? mine : other;
-    final diff = mine - other;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _barRow(
-          "あなた",
-          mine,
-          max,
-          AppColors.primary,
-          context.pal.primaryText,
-          secondaryColor,
-        ),
-        if (_showOther) ...[
-          const SizedBox(height: 12),
-          _barRow(
-            _showAverage ? "$_otherLabel（$userCount人）" : _otherLabel,
-            other,
-            max,
-            isDark ? Colors.white38 : _averageColor,
-            textColor,
-            secondaryColor,
-          ),
-          const SizedBox(height: 16),
-          // 差（「平均より ○分 多い／少ない」）。数字は、多いときは緑、少ないときは赤
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: context.pal.field,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  AppIcon(
-                    diff > 0
-                        ? AppIcons.trendUp
-                        : diff < 0
-                        ? AppIcons.trendDown
-                        : AppIcons.arrowRight,
-                    color: diff < 0 ? AppColors.red : AppColors.green,
-                    size: 24,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    diff == 0
-                        ? (_showAverage ? "平均と同じです" : "相手と同じです")
-                        : (_showAverage ? "平均より" : "相手より"),
-                    style: TextStyle(color: textColor, fontSize: 14),
-                  ),
-                  if (diff != 0) ...[
-                    const SizedBox(width: 8),
-                    _timeText(
-                      _formatSeconds(diff.abs()),
-                      diff > 0 ? AppColors.green : AppColors.red,
-                      24,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      diff > 0 ? "多い" : "少ない",
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  // 横の棒1本（左に名前、右に時間、下に長さの棒）
-  Widget _barRow(
-    String title,
-    int seconds,
-    int max,
-    Color barColor,
-    Color valueColor,
-    Color secondaryColor,
-  ) {
-    // 少しでも勉強していれば、短くても見えるようにする
-    final ratio = max <= 0 || seconds <= 0
-        ? 0.0
-        : (seconds / max).clamp(0.03, 1.0);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: secondaryColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-            _timeText(_formatSeconds(seconds), valueColor, 28),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Container(
-          height: 16,
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: context.pal.primarySoft,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: FractionallySizedBox(
-            widthFactor: ratio,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: barColor,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // 「23分」「1時間5分」を、数字は Outfit で大きく、単位は小さく出す
+  // 「23分」「1時間5分」を、ホームと同じ形（timeSpans）で出す。数字は統計の20
   Widget _timeText(String value, Color color, double numberSize) {
-    // 「120.5時間」のような小数も、ひとかたまりの数字として出す
-    final spans = RegExp(r'(\d+(?:\.\d+)?)(時間|分|秒)').allMatches(value).expand((
-      m,
-    ) {
-      return [
-        TextSpan(
-          text: m.group(1),
-          style: GoogleFonts.outfit(
-            color: color,
-            fontSize: numberSize,
-            fontWeight: FontWeight.w600,
-          ),
+    return Text.rich(
+      TextSpan(
+        children: timeSpans(
+          value,
+          color: color,
+          numberSize: numberSize,
+          unitSize: numberSize * 0.6,
         ),
-        TextSpan(
-          text: m.group(2),
-          style: TextStyle(
-            color: color,
-            fontSize: numberSize * 0.56,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ];
-    }).toList();
-
-    return Text.rich(TextSpan(children: spans));
-  }
-
-  Widget _card(Color color, bool isDark, Widget child) {
-    return Container(
-      width: double.infinity,
-      // 枠のあるカードにせず、白い面に直接のせる
-      color: color,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
-      child: child,
+      ),
     );
   }
 
@@ -1203,8 +1316,8 @@ class _ComparisonChartSectionState extends State<ComparisonChartSection> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 9,
-          height: 9,
+          width: 10,
+          height: 10,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),

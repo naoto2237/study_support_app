@@ -3,7 +3,8 @@
 //
 // 主なクラス: AppIcons / AppIcon
 // ・Instagram のような、細めの線のアイコン（2026-12-10 に決定）
-//   色はつける（テーマの色など）。アイコンの後ろに、色つきの丸は置かない
+//   上の帯と下のメニューは黒（2026-12-12、Instagram に合わせた）。ほかは色をつけてよい
+//   アイコンの後ろに、色つきの丸は置かない
 // ・名前の後ろが Fill のものは塗り（下のタブで選んでいるとき、チェックなど）
 // ・フォントは assets/fonts の Phosphor-Regular.ttf（線）と Phosphor-Fill.ttf（塗り）。
 //   使うアイコンを足すときは、https://phosphoricons.com で名前をさがし、
@@ -102,8 +103,10 @@ class AppIcons {
     0xe396,
     fontFamily: 'PhosphorFill',
   );
+  static const pause = IconData(0xe39e, fontFamily: 'PhosphorRegular');
   static const pauseFill = IconData(0xe39e, fontFamily: 'PhosphorFill');
   static const pencilSimple = IconData(0xe3b4, fontFamily: 'PhosphorRegular');
+  static const play = IconData(0xe3d0, fontFamily: 'PhosphorRegular');
   static const playFill = IconData(0xe3d0, fontFamily: 'PhosphorFill');
   static const plus = IconData(0xe3d4, fontFamily: 'PhosphorRegular');
   static const prohibit = IconData(0xe3de, fontFamily: 'PhosphorRegular');
@@ -185,6 +188,7 @@ final Map<IconData, double> _inkScale = {
   AppIcons.moon: 1.07,
   AppIcons.paperPlaneRightFill: 1.1,
   AppIcons.pencilSimple: 1.22,
+  AppIcons.play: 1.21,
   AppIcons.playFill: 1.21,
   AppIcons.prohibit: 0.97,
   AppIcons.question: 0.97,

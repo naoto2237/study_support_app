@@ -2,7 +2,7 @@
 // 【しくみ】AIの先生に質問する
 //
 // 主な関数: AiTutor.ask
-// 使う画面: ai_screen.dart（AIサポート）／ai_history_chat_screen.dart（履歴の続き）
+// 使う画面: plan/ai_plan_screen.dart（AIと計画を立てる）。画像は今は送っていない
 // ・Cloudflare の中継（cloudflare/ai-worker）を通して Gemma 4 を呼ぶ
 //   → AIは Cloudflare の中で動く。アプリの中に、AIのキーは入らない
 //   → AIへの「こう答えてね」という指示も、中継の中にある（src/prompt.js）

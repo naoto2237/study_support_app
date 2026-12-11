@@ -11,6 +11,7 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
 import 'package:study_support_app/screens/link/room/room_card_body.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -172,7 +173,7 @@ class RoomCard extends StatelessWidget {
       // 右のメニュー（削除）
       trailing: PopupMenuButton<String>(
         icon: AppIcon(AppIcons.dotsThreeVertical, color: p.muted),
-        color: p.card,
+        color: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onSelected: (value) async {

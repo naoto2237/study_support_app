@@ -2,12 +2,13 @@
 // 【部品】Q&A とルームで共通に使う見た目
 //
 // 主なもの: LinkPill（小さな札）/ LinkFilterChips（しぼりこみ）
-//          LinkSegmented（2つの切りかえ）/ LinkSearchField（検索欄）
+//          LinkSearchField（検索欄）
 // 使う画面: qna_screen.dart・room/room_screen.dart・room/search_tab/search_room_tab.dart など
 // ・うすい灰色の地に、白いカード（学習計画の画面と同じ形）
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -34,23 +35,26 @@ class LinkPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final (bg, fg) = switch (tone) {
-      LinkPillTone.blue => (p.primarySoft, p.primaryText),
+      // 札は、ホームと同じ灰色の面（青い字）。DESIGN.md
+      LinkPillTone.blue => (HomeTone.fill(context), AppColors.primaryInk),
+      // オレンジ・緑の札も、面は同じ灰色。字の色だけ変える
+      // （明るい画面では、灰色の上で読める濃さのオレンジ・緑）
       LinkPillTone.orange => (
-        AppColors.orange.withValues(alpha: p.isDark ? 0.18 : 0.13),
+        HomeTone.fill(context),
         p.isDark ? AppColors.orange : const Color(0xFFA2500E),
       ),
       LinkPillTone.green => (
-        AppColors.green.withValues(alpha: p.isDark ? 0.18 : 0.12),
+        HomeTone.fill(context),
         p.isDark ? AppColors.green : const Color(0xFF16703F),
       ),
-      LinkPillTone.gray => (p.page, p.secondary),
+      LinkPillTone.gray => (HomeTone.fill(context), p.secondary),
     };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -103,14 +107,17 @@ class LinkFilterChips extends StatelessWidget {
             selected: isSelected,
             button: true,
             child: Material(
-              color: isSelected ? AppColors.primaryStrong : p.card,
-              shape: StadiumBorder(
-                side: isSelected
-                    ? BorderSide.none
-                    : BorderSide(color: p.border),
+              // えらんでいないものは、ホームと同じ灰色の面（線なし・角丸10）
+              color: isSelected
+                  ? AppColors.primaryStrong
+                  : HomeTone.fill(context),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
               ),
               child: InkWell(
-                customBorder: const StadiumBorder(),
+                customBorder: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 onTap: () => onSelected(i),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -118,9 +125,9 @@ class LinkFilterChips extends StatelessWidget {
                     child: Text(
                       labels[i],
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: isSelected ? Colors.white : p.secondary,
+                        color: isSelected ? Colors.white : p.text,
                       ),
                     ),
                   ),
@@ -134,69 +141,7 @@ class LinkFilterChips extends StatelessWidget {
   }
 }
 
-// 2つ（以上）の切りかえ（白い枠の中で、えらんだほうが青くなる）
-class LinkSegmented extends StatelessWidget {
-  final List<String> labels;
-  final int selected;
-  final ValueChanged<int> onSelected;
-
-  const LinkSegmented({
-    super.key,
-    required this.labels,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: p.border),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: Semantics(
-                selected: i == selected,
-                button: true,
-                child: Material(
-                  color: i == selected
-                      ? AppColors.primaryStrong
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(19),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(19),
-                    onTap: () => onSelected(i),
-                    child: Center(
-                      child: Text(
-                        labels[i],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: i == selected ? Colors.white : p.secondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// 検索欄（白い丸い欄。文字があるときは右に×）
+// 検索欄（Instagram のような、両はしが丸い灰色の面。文字があるときは右に×）
 class LinkSearchField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
@@ -218,7 +163,7 @@ class LinkSearchField extends StatelessWidget {
     final p = context.pal;
 
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(30),
       borderSide: BorderSide(color: color, width: width),
     );
 
@@ -233,14 +178,14 @@ class LinkSearchField extends StatelessWidget {
         hintText: hint,
         hintStyle: TextStyle(fontSize: 15, color: p.muted),
         filled: true,
-        fillColor: p.card,
+        fillColor: HomeTone.fill(context),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
         prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 12, right: 4),
-          child: AppIcon(AppIcons.magnifyingGlass, color: p.muted),
+          padding: const EdgeInsets.only(left: 16, right: 6),
+          child: AppIcon(AppIcons.magnifyingGlass, color: p.text),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 44),
+        prefixIconConstraints: const BoxConstraints(minWidth: 50),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
@@ -248,21 +193,24 @@ class LinkSearchField extends StatelessWidget {
                 onPressed: onClear,
                 icon: AppIcon(AppIcons.xCircleFill, size: 20, color: p.muted),
               ),
-        border: border(p.border, 1),
-        enabledBorder: border(p.border, 1),
-        focusedBorder: border(AppColors.primary, 1.5),
+        border: border(Colors.transparent, 0),
+        enabledBorder: border(Colors.transparent, 0),
+        focusedBorder: border(Colors.transparent, 0),
       ),
     );
   }
 }
 
-// 白いカード（角丸20）。押せるときは onTap をわたす
+// 灰色の面（角丸12。ホームの面と同じ色）。押せるときは onTap をわたす
 class LinkCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final EdgeInsets padding;
   final Color? color;
+
+  // 箱にせず、下の細い線だけで区切る（Instagram の投稿の並びのように）
+  final bool flat;
 
   const LinkCard({
     super.key,
@@ -271,13 +219,34 @@ class LinkCard extends StatelessWidget {
     this.onLongPress,
     this.padding = const EdgeInsets.fromLTRB(16, 14, 16, 14),
     this.color,
+    this.flat = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    // 灰色の面がいらないとき（flat）は、地のまま下に細い線だけ引く
+    if (flat) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+              ),
+            ),
+            padding: padding,
+            child: child,
+          ),
+        ),
+      );
+    }
+
     return Material(
-      color: color ?? context.pal.card,
-      borderRadius: BorderRadius.circular(20),
+      color: color ?? HomeTone.fill(context),
+      borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

@@ -14,6 +14,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -175,10 +176,16 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
     final String icon = (widget.data['icon'] ?? '').toString();
 
     return Dialog(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      // ほかの確認の窓（showConfirmDialog）と同じ角丸12。暗い画面では細い線をつける
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: p.isDark
+            ? BorderSide(color: HomeTone.line(context), width: 0.5)
+            : BorderSide.none,
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
         child: Column(
@@ -199,7 +206,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
             // 相手のアイコン
             CircleAvatar(
               radius: 34,
-              backgroundColor: AppColors.primarySoft,
+              backgroundColor: HomeTone.fill(context),
               backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
               child: icon.isEmpty ? NoPhotoMark(diameter: 68) : null,
             ),
@@ -212,7 +219,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 color: p.text,
               ),
             ),
@@ -227,7 +234,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
             Text(
               widget.message,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14.5, height: 1.5, color: p.text),
+              style: TextStyle(fontSize: 14, height: 1.5, color: p.text),
             ),
 
             // 失敗したとき
@@ -251,13 +258,15 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
                     child: FilledButton(
                       onPressed: _sending ? null : () => Navigator.pop(context),
                       style: FilledButton.styleFrom(
-                        backgroundColor: p.field,
-                        foregroundColor: p.secondary,
-                        shape: const StadiumBorder(),
+                        backgroundColor: HomeTone.fill(context),
+                        foregroundColor: p.text,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
                       ),
                       child: const Text(
                         'キャンセル',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
@@ -275,7 +284,9 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
                         disabledBackgroundColor:
                             (widget.danger ? AppColors.red : AppColors.primary)
                                 .withValues(alpha: 0.6),
-                        shape: const StadiumBorder(),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
                       ),
                       child: _sending
                           ? const SizedBox(
@@ -289,7 +300,7 @@ class _FriendActionDialogState extends State<FriendActionDialog> {
                           : Text(
                               widget.okText,
                               style: const TextStyle(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                     ),

@@ -8,15 +8,14 @@
 // ・まん中：学習時間の長さを表すバー（今日は「今日」の印つき）
 // ・右：学習時間
 // ・教科をえらんで計った日は、バーの下に教科ごとの時間（例：数学 1時間10分）
-//   教科をえらばずに計った分は「指定なし」としていちばん後ろに出す
+//   教科をえらばずに計った分は「指定なし」として出す（指定なしもふくめて、時間の多い順）
 // ======================================================================
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/app_colors.dart';
-import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/time_spans.dart';
 
 class StudyRecordRow extends StatelessWidget {
@@ -38,6 +37,19 @@ class StudyRecordRow extends StatelessWidget {
   // 教科ごとの時間（秒）。教科をえらんで計った日だけ入っている
   final Map<String, int> subjects;
 
+  // その日の目標を達成したか（2026-12-12）
+  // true：達成（緑のチェック）／false：未達成／null：目標がない日や、まだ決まっていない今日（出さない）
+  final bool? goalAchieved;
+
+  // 記録の文書から、その日の目標を達成したかを取り出す
+  // （その日が終わると goalMinutes・goalAchieved が保存される。my_record_screen.dart）
+  static bool? goalAchievedOf(Map<String, dynamic>? data) {
+    final goalMinutes = (data?["goalMinutes"] as num?)?.toInt() ?? 0;
+    final achieved = data?["goalAchieved"];
+    if (achieved is! bool || goalMinutes <= 0) return null;
+    return achieved;
+  }
+
   const StudyRecordRow({
     super.key,
     required this.dateId,
@@ -47,6 +59,7 @@ class StudyRecordRow extends StatelessWidget {
     required this.secondaryColor,
     this.showDivider = true,
     this.subjects = const {},
+    this.goalAchieved,
   });
 
   // 記録（studyRecords の1日分）から、教科ごとの時間を取り出す
@@ -73,13 +86,9 @@ class StudyRecordRow extends StatelessWidget {
     return result;
   }
 
-  // 多い順（「指定なし」は、いつもいちばん後ろ）
+  // 時間の多い順（「指定なし」もふくめて。2026-12-12）
   List<MapEntry<String, int>> get _sortedSubjects =>
-      subjects.entries.toList()..sort((a, b) {
-        if (a.key == unassigned) return 1;
-        if (b.key == unassigned) return -1;
-        return b.value.compareTo(a.value);
-      });
+      subjects.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
   static const _weekdays = ["月", "火", "水", "木", "金", "土", "日"];
 
@@ -119,8 +128,6 @@ class StudyRecordRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final date = DateTime.parse(dateId);
     final isToday = _isToday(date);
 
@@ -128,14 +135,17 @@ class StudyRecordRow extends StatelessWidget {
     double ratio = maxSeconds > 0 ? seconds / maxSeconds : 0;
     if (seconds > 0 && ratio < 0.04) ratio = 0.04;
 
-    final trackColor = isDark ? Colors.white12 : AppColors.primaryTrack;
-    final dividerColor = isDark ? Colors.white12 : AppColors.divider;
+    // 灰色の土台と細い線は、ホームと同じ色（DESIGN.md）
+    final trackColor = HomeTone.fill(context);
+    final dividerColor = HomeTone.line(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: showDivider
           ? BoxDecoration(
-              border: Border(bottom: BorderSide(color: dividerColor)),
+              border: Border(
+                bottom: BorderSide(color: dividerColor, width: 0.5),
+              ),
             )
           : null,
       child: Row(
@@ -143,15 +153,10 @@ class StudyRecordRow extends StatelessWidget {
           // ------------------------------------------------------
           // 左：日にちと曜日
           // ------------------------------------------------------
-          Container(
+          // 箱で囲まず、字だけ（今日は青い字。「今日」の札は右に出る）
+          SizedBox(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
-              color: isToday
-                  ? AppColors.primary
-                  : (isDark ? Colors.white10 : AppColors.primarySoft),
-              borderRadius: BorderRadius.circular(12),
-            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -161,10 +166,12 @@ class StudyRecordRow extends StatelessWidget {
                   child: Text(
                     "${date.month}/${date.day}",
                     textScaler: TextScaler.noScaling,
-                    style: GoogleFonts.outfit(
-                      color: isToday ? Colors.white : textColor,
+                    style: TextStyle(
+                      fontFamily: 'Roboto',
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: isToday ? AppColors.primaryInk : textColor,
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       height: 1.1,
                     ),
                   ),
@@ -172,8 +179,8 @@ class StudyRecordRow extends StatelessWidget {
                 Text(
                   _weekdays[date.weekday - 1],
                   style: TextStyle(
-                    color: isToday ? Colors.white : _weekdayColor(date),
-                    fontSize: 11,
+                    color: isToday ? AppColors.primaryInk : _weekdayColor(date),
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     height: 1.2,
                   ),
@@ -195,7 +202,7 @@ class StudyRecordRow extends StatelessWidget {
                   Text(
                     "今日",
                     style: TextStyle(
-                      color: context.pal.primaryText,
+                      color: AppColors.primaryInk,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -212,14 +219,7 @@ class StudyRecordRow extends StatelessWidget {
                         widthFactor: ratio.clamp(0.0, 1.0),
                         child: Container(
                           height: 6,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                AppColors.primaryLight,
-                                AppColors.primary,
-                              ],
-                            ),
-                          ),
+                          decoration: BoxDecoration(color: AppColors.primary),
                         ),
                       ),
                     ],
@@ -248,7 +248,7 @@ class StudyRecordRow extends StatelessWidget {
                               "${entry.key} ${formatStudyTime(entry.value)}",
                               style: TextStyle(
                                 color: secondaryColor,
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -268,17 +268,57 @@ class StudyRecordRow extends StatelessWidget {
           // ------------------------------------------------------
           SizedBox(
             width: 88,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text.rich(
-                TextSpan(
-                  children: timeSpans(
-                    formatStudyTime(seconds),
-                    color: seconds > 0 ? textColor : secondaryColor,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text.rich(
+                    TextSpan(
+                      children: timeSpans(
+                        formatStudyTime(seconds),
+                        color: seconds > 0 ? textColor : secondaryColor,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                // その日の目標を達成したか（時間の下に小さく）
+                if (goalAchieved != null) ...[
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: goalAchieved!
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(
+                                AppIcons.checkCircleFill,
+                                size: 14,
+                                color: AppColors.green,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                "目標達成",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.green,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            "目標に届かず",
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: secondaryColor,
+                            ),
+                          ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],

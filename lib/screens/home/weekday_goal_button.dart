@@ -1,19 +1,20 @@
 // ======================================================================
-// 【部品】「曜日ごとの目標を設定」ボタン（ホーム画面の中に表示）
+// 【部品】ホームの「曜日ごとの目標」（見出しと、月〜日の丸の行）
 //
 // 主なクラス: WeekdayGoalButton
-// ・押すと曜日ごとの目標設定画面（goal_time_setting_screen.dart）を開く
+// ・「設定する」か丸の行を押すと、曜日ごとの目標設定画面（goal_time_setting_screen.dart）を開く
 // ・旧ファイル名: home_screen2.dart
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:study_support_app/main.dart' as app;
+import 'package:study_support_app/theme/story_ring.dart';
+import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/screens/home/goal_time_setting_screen.dart';
-import 'package:study_support_app/theme/app_colors.dart';
 
 class WeekdayGoalButton extends StatefulWidget {
   const WeekdayGoalButton({super.key});
@@ -42,120 +43,148 @@ class _WeekdayGoalButtonState extends State<WeekdayGoalButton> {
     return FirebaseFirestore.instance.collection('users').doc(uid).snapshots();
   }
 
-  // 「2h」「30m」「1h30」（決めていない日は「–」）
+  // 「2時間」「30分」「1時間30分」（決めていない日は「–」）
   static String _goalLabel(int minutes) {
     final h = minutes ~/ 60;
     final m = minutes % 60;
     if (minutes <= 0) return '–';
-    if (h == 0) return '${m}m';
-    if (m == 0) return '${h}h';
-    return '${h}h${m.toString().padLeft(2, '0')}';
+    if (h == 0) return '$m分';
+    if (m == 0) return '$h時間';
+    return '$h時間$m分';
+  }
+
+  void _openSetting(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const GoalTimeSettingScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark
-        ? AppColors.primary.withValues(alpha: 0.16)
-        : AppColors.primarySoft;
-    final fg = context.pal.primaryText;
+    final p = context.pal;
 
-    // 今日の曜日（0：月〜6：日）
-    final today = DateTime.now().weekday - 1;
     const weeks = ['月', '火', '水', '木', '金', '土', '日'];
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const GoalTimeSettingScreen(),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '曜日ごとの目標',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: context.pal.text,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '設定する',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: fg,
-                    ),
-                  ),
-                  AppIcon(AppIcons.caretRight, color: fg, size: 20),
-                ],
-              ),
-              const SizedBox(height: 14),
-              // 月〜日の丸（今日だけ青）と、その曜日の目標
-              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                stream: _user,
-                builder: (context, snapshot) {
-                  final goals = snapshot.data?.data()?['goaltime'];
+    // 0時をまたいだら、「今日」の青い輪も次の曜日に動かす
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: app.currentDay,
+      builder: (context, day, _) =>
+          _buildBody(context, p, weeks, day.weekday - 1),
+    );
+  }
 
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (var i = 0; i < 7; i++)
-                        Column(
-                          children: [
-                            Container(
-                              width: 42,
-                              height: 42,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: i == today ? AppColors.primary : bg,
-                              ),
-                              child: Text(
-                                weeks[i],
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: i == today ? Colors.white : fg,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            // その曜日の目標の時間
-                            Text(
-                              _goalLabel(
-                                goals is Map
-                                    ? (goals[_keys[i]] as num?)?.toInt() ?? 0
-                                    : 0,
-                              ),
-                              style: GoogleFonts.outfit(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: context.pal.secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  );
-                },
+  Widget _buildBody(
+    BuildContext context,
+    AppPalette p,
+    List<String> weeks,
+    // 今日の曜日（0：月〜6：日）
+    int today,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '曜日ごとの目標',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: p.text,
+                  ),
+                ),
+              ),
+              // Instagram の「すべて見る」と同じく、青い字だけ（矢印なし）
+              // 押せるのはこの字だけ（まわりを広くとって、高さ48）
+              TextButton(
+                onPressed: () => _openSetting(context),
+                style: TextButton.styleFrom(
+                  // 白い地でも読みやすい、少し濃い青
+                  foregroundColor: AppColors.primaryInk,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.only(left: 12),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  '設定する',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 6),
+          // 月〜日の丸（今日だけ青い輪）と、その曜日の目標。押しても設定を開く
+          StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+            stream: _user,
+            builder: (context, snapshot) {
+              final goals = snapshot.data?.data()?['goaltime'];
+
+              return LayoutBuilder(
+                builder: (context, box) {
+                  // 小さい画面でも7つ入るように、丸の大きさを決める（いちばん大きくて46）
+                  final size = ((box.maxWidth - 6 * 6) / 7).clamp(30.0, 46.0);
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _openSetting(context),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          SizedBox(
+                            width: size,
+                            child: Column(
+                              children: [
+                                // ストーリーの丸の形：今日だけ青い輪、ほかは灰色の輪
+                                StoryRing(
+                                  size: size,
+                                  active: i == today,
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    color: HomeTone.fill(context),
+                                    child: Text(
+                                      weeks[i],
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: p.text,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                // その曜日の目標の時間（長いときは、入るように縮める）
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _goalLabel(
+                                      goals is Map
+                                          ? (goals[_keys[i]] as num?)
+                                                    ?.toInt() ??
+                                                0
+                                          : 0,
+                                    ),
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: p.secondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ],
       ),
     );
   }

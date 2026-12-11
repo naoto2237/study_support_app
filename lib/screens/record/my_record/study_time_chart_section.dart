@@ -2,12 +2,13 @@
 // 【部品】「自分の記録」タブの学習時間グラフ
 //
 // 主なクラス: StudyTimeChartSection
-// ・棒グラフ（週・月・年の切りかえと合計は、上の青いカード＝my_record_screen.dart）
+// ・棒グラフ（週・月・年の切りかえと合計は、上のまとめ＝my_record_screen.dart）
 // ・その下に最近の記録（recent_records_section.dart）を表示
 // ・旧ファイル名: record_myrecord_screen2.dart
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:study_support_app/screens/record/my_record/recent_records_section.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -25,6 +26,12 @@ class StudyTimeChartSection extends StatefulWidget {
   final double currentStudyHours;
   final String userId;
 
+  // 日ごとの教科の時間（秒）。キーは "2026/12/11"。棒を押したときの吹き出しに出す
+  final Map<String, Map<String, int>> dayParts;
+
+  // 日ごとの目標（秒）。週のグラフで、棒のうしろにうすく出す
+  final Map<String, int> dayGoals;
+
   // グラフと「最近の学習記録」の間に出すもの
   final Widget? belowChart;
 
@@ -40,6 +47,8 @@ class StudyTimeChartSection extends StatefulWidget {
     required this.studyRecords,
     required this.currentStudyHours,
     required this.userId,
+    this.dayParts = const {},
+    this.dayGoals = const {},
     this.belowChart,
   });
 
@@ -48,7 +57,7 @@ class StudyTimeChartSection extends StatefulWidget {
 }
 
 class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
-  // 表示する期間（上の青いカードでえらぶ）
+  // 表示する期間（上のまとめでえらぶ）
   int get selectedPeriod => widget.selectedPeriod;
   DateTime get selectedWeekStart => widget.selectedWeekStart;
   DateTime get selectedMonth => widget.selectedMonth;
@@ -75,16 +84,20 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
           widget.secondaryColor,
         ),
 
-        const SizedBox(height: 14),
+        // まとまりの間は、箱でなく細い線で分ける（ホームと同じ）
+        const HairDivider(),
+        const SizedBox(height: 10),
 
         ?widget.belowChart,
+
+        if (widget.belowChart != null) const HairDivider(),
+        const SizedBox(height: 6),
 
         RecentRecordsSection(
           userId: widget.userId,
           cardColor: widget.cardColor,
           textColor: widget.textColor,
           secondaryColor: widget.secondaryColor,
-          flat: true,
         ),
       ],
     );
@@ -100,13 +113,19 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            "学習記録の推移",
-            style: TextStyle(
-              color: textColor,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ["毎日の時間", "週ごとの時間", "月ごとの時間"][selectedPeriod],
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           SizedBox(
@@ -215,23 +234,38 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
         ? "月"
         : "年";
 
+    // 教科をえらんで計った記録があれば、教科ごとの時間も出す
+    final subjects = _subjectsOf(groupIndex);
+
+    // 週のグラフだけ：その日の目標を達成したか（棒の色だけでは、目標の時間が分からないため）
+    final goals = _goalValues();
+    final goalSeconds = groupIndex < goals.length
+        ? (goals[groupIndex] * 3600).round()
+        : 0;
+
     return ChartTooltip(
       title: title,
       children: [
         ChartTooltip.time(_formatTooltipTime(seconds)),
+        if (subjects.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          for (final s in subjects) _subjectLine(s.key, s.value),
+        ],
         if (seconds > 0) ChartTooltip.badge("この$periodNameの $percent%"),
+        if (goalSeconds > 0)
+          ChartTooltip.badge(
+            seconds >= goalSeconds
+                ? "目標 ${_formatTooltipTime(goalSeconds)} を達成"
+                : "目標まで あと ${_formatTooltipTime(goalSeconds - seconds)}",
+          ),
       ],
     );
   }
 
   BarChartData _createChart() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final hourValues = _chartValues();
 
-    final maxHours = hourValues.isEmpty
-        ? 0.0
-        : hourValues.reduce((a, b) => a > b ? a : b);
+    final maxHours = hourValues.fold<double>(0, (a, b) => a > b ? a : b);
 
     // ----------------------------------------------------------
     // 目盛りの単位
@@ -270,11 +304,20 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
 
     final currentIndex = _currentIndex();
 
-    final gridColor = isDark ? Colors.white12 : AppColors.divider;
+    final gridColor = HomeTone.line(context);
 
     return BarChartData(
       barTouchData: BarTouchData(
         enabled: true,
+
+        // 棒の上だけでなく、棒の上の空いている所や、となりの棒とのすき間でも押せるようにする
+        // （短い棒や、0分の日も押しやすく）
+        touchExtraThreshold: EdgeInsets.fromLTRB(
+          _touchSide,
+          1000,
+          _touchSide,
+          12,
+        ),
 
         // 押している棒と、押している位置を覚える
         // （その棒だけ色を濃くし、押した位置の少し上に吹き出しを出す。指を離すと消える）
@@ -332,7 +375,7 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
                 child: Text(
                   text,
                   textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 11, color: widget.secondaryColor),
+                  style: TextStyle(fontSize: 12, color: widget.secondaryColor),
                 ),
               );
             },
@@ -359,13 +402,22 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
                 labelColor = AppColors.red;
               }
 
+              // 今日（今週・今月）は、メインの色の太字
+              final isCurrent = index == currentIndex;
+
+              final label = Text(
+                labels[index],
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isCurrent ? AppColors.primary : labelColor,
+                  fontWeight: isCurrent ? FontWeight.bold : null,
+                ),
+              );
+
               return Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  labels[index],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: labelColor),
-                ),
+                child: label,
               );
             },
           ),
@@ -379,11 +431,9 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
       ),
 
       barGroups: List.generate(values.length, (index) {
-        // 今の日・週・月の棒だけ濃い青、ほかはうすい青
+        // 今の日・週・月の棒だけ青、ほかはうすい青（グラデーションはやめた。ホームと同じ平らな色）
         // （棒を押している間は、押している棒だけを濃くする）
         final isCurrent = _touchedIndex < 0 && index == currentIndex;
-
-        // タップしている棒も濃くする
         final isTouched = index == _touchedIndex;
 
         return BarChartGroupData(
@@ -392,31 +442,123 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
             BarChartRodData(
               toY: values[index],
               width: selectedPeriod == 2 ? 14 : 24,
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: (isCurrent || isTouched)
-                    ? [AppColors.primaryDeep, AppColors.primaryLight]
-                    : [
-                        AppColors.primary.withValues(alpha: 0.45),
-                        AppColors.primaryLight.withValues(alpha: 0.45),
-                      ],
-              ),
+              color: (isCurrent || isTouched)
+                  ? AppColors.primary
+                  : AppColors.primary.withValues(alpha: 0.35),
               // 上も下も丸い棒
               borderRadius: BorderRadius.circular(12),
-              // 棒のうしろに、上限までのうすい土台を出す
-              backDrawRodData: BackgroundBarChartRodData(
-                show: true,
-                toY: maxY,
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.06)
-                    : AppColors.primarySoft,
-              ),
             ),
           ],
         );
       }),
     );
+  }
+
+  // 押せる範囲を、棒の左右にどれだけ広げるか（となりの棒とのすき間の半分くらい）
+  double get _touchSide => switch (selectedPeriod) {
+    0 => 10,
+    1 => 18,
+    _ => 5,
+  };
+
+  // 1本の棒の、教科ごとの時間（秒）。「指定なし」もふくめて、時間の多い順
+  List<MapEntry<String, int>> _subjectsOf(int index) {
+    final parts = <String, int>{};
+    for (final date in _barDates()[index]) {
+      widget.dayParts[_key(date)]?.forEach(
+        (name, s) => parts[name] = (parts[name] ?? 0) + s,
+      );
+    }
+    return parts.entries.where((e) => e.value > 0).toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+  }
+
+  // 吹き出しの中の、教科1つ分の行
+  Widget _subjectLine(String name, int seconds) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 64),
+            child: Text(
+              name,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.85),
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            _formatTooltipTime(seconds),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _key(DateTime d) => "${d.year}/${d.month}/${d.day}";
+
+  // 棒ごとの日（週：1日ずつ／月：カレンダーの週ごと（その月の日だけ）／年：月ごと）
+  List<List<DateTime>> _barDates() {
+    if (selectedPeriod == 0) {
+      return [
+        for (var i = 0; i < 7; i++)
+          [
+            DateTime(
+              selectedWeekStart.year,
+              selectedWeekStart.month,
+              selectedWeekStart.day + i,
+            ),
+          ],
+      ];
+    }
+
+    if (selectedPeriod == 1) {
+      final first = DateTime(selectedMonth.year, selectedMonth.month, 1);
+      final last = DateTime(selectedMonth.year, selectedMonth.month + 1, 0);
+      var weekStart = DateTime(first.year, first.month, 2 - first.weekday);
+      final result = <List<DateTime>>[];
+      while (!weekStart.isAfter(last)) {
+        result.add(
+          [
+            for (var i = 0; i < 7; i++)
+              DateTime(weekStart.year, weekStart.month, weekStart.day + i),
+          ].where((d) => d.month == selectedMonth.month).toList(),
+        );
+        weekStart = DateTime(
+          weekStart.year,
+          weekStart.month,
+          weekStart.day + 7,
+        );
+      }
+      return result;
+    }
+
+    return [
+      for (var m = 1; m <= 12; m++)
+        [
+          for (var d = 1; d <= DateTime(selectedYear, m + 1, 0).day; d++)
+            DateTime(selectedYear, m, d),
+        ],
+    ];
+  }
+
+  // 棒ごとの目標（時間）。週のグラフだけ
+  List<double> _goalValues() {
+    if (selectedPeriod != 0) return const [];
+    return [
+      for (final dates in _barDates())
+        (widget.dayGoals[_key(dates.first)] ?? 0) / 3600.0,
+    ];
   }
 
   List<double> _chartValues() {
@@ -644,7 +786,7 @@ class _StudyTimeChartSectionState extends State<StudyTimeChartSection> {
     return Container(
       width: double.infinity,
       color: color,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       child: child,
     );
   }

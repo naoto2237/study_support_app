@@ -18,6 +18,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/empty_message.dart';
@@ -182,19 +183,20 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
 
       // 上の帯：白い帯に、相手のアイコン・名前・ID（チャット一覧・友達一覧と同じ）
       appBar: AppBar(
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
+        centerTitle: false,
         titleSpacing: 0,
         iconTheme: IconThemeData(color: p.text),
         // 押すと、相手のページを開く
         title: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => openUserProfile(context, widget.userId),
           child: _buildTitle(),
         ),
@@ -316,7 +318,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           BlockList.isBlocked(widget.userId)
                               ? 'ブロック中のため、メッセージを送れません'
                               : '友達になると、メッセージを送れます',
-                          style: TextStyle(fontSize: 13.5, color: p.secondary),
+                          style: TextStyle(fontSize: 13, color: p.secondary),
                         ),
                       ),
                     ],
@@ -351,7 +353,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           children: [
             CircleAvatar(
               radius: 18,
-              backgroundColor: AppColors.primarySoft,
+              backgroundColor: HomeTone.fill(context),
               backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
               child: icon.isEmpty ? NoPhotoMark(diameter: 36) : null,
             ),
@@ -367,7 +369,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: p.text,
-                      fontSize: 16.5,
+                      fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -389,10 +391,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   // 下の白い帯（入力欄・送れないときの案内）。上に区切り線、下はスマホの端をよける
   Widget _bottomBar(Widget child, {double vertical = 8}) {
-    final p = context.pal;
-
     return Container(
-      decoration: BoxDecoration(color: p.card),
+      decoration: BoxDecoration(
+        color: HomeTone.bg(context),
+        // 上に細い線（ここから下が入力の帯だと分かるように）
+        border: Border(
+          top: BorderSide(color: HomeTone.line(context), width: 0.5),
+        ),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -409,6 +415,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Widget _buildInput() {
     final p = context.pal;
 
+    // 入力欄は、両はしが丸い形（Instagram の DM と同じ）
     OutlineInputBorder pill(Color color, double width) {
       return OutlineInputBorder(
         borderRadius: BorderRadius.circular(22),
@@ -434,7 +441,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 hintText: 'メッセージを入力',
                 hintStyle: TextStyle(color: p.muted, fontSize: 15),
                 filled: true,
-                fillColor: p.field,
+                fillColor: HomeTone.fill(context),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -442,7 +449,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 ),
                 border: pill(Colors.transparent, 0),
                 enabledBorder: pill(Colors.transparent, 0),
-                focusedBorder: pill(AppColors.primary, 1.5),
+                focusedBorder: pill(Colors.transparent, 0),
               ),
             ),
           ),
@@ -456,9 +463,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               final canSend = value.text.trim().isNotEmpty;
 
               return Material(
-                color: canSend
-                    ? AppColors.primary
-                    : (p.isDark ? Colors.white12 : AppColors.border),
+                color: canSend ? AppColors.primary : HomeTone.fill(context),
                 shape: const CircleBorder(),
                 child: InkWell(
                   customBorder: const CircleBorder(),
@@ -527,7 +532,7 @@ class _MessageBubble extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isMe ? AppColors.primary : p.field,
+            color: isMe ? AppColors.primary : HomeTone.fill(context),
             // AIサポートと同じく、角を1つだけ小さく丸めて「とがり」をつける
             // （自分は右上、相手は左上）
             borderRadius: BorderRadius.only(

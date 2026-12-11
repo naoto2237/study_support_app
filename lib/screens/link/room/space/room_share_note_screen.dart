@@ -14,6 +14,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/link/room/space/room_note_edit_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -83,7 +84,7 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
                 // 下は「＋」ボタンに重ならないよう広めにあける
                 padding: const EdgeInsets.fromLTRB(17, 4, 17, 96),
                 itemCount: notes.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                separatorBuilder: (_, _) => const SizedBox.shrink(),
                 itemBuilder: (context, index) {
                   final doc = notes[index];
 
@@ -103,14 +104,21 @@ class _RoomShareNoteScreenState extends State<RoomShareNoteScreen> {
           right: 18,
           bottom: 18,
           child: SafeArea(
-            child: FloatingActionButton(
+            // Q&A の「質問する」と同じ形（字つき・角丸10）
+            child: FloatingActionButton.extended(
               onPressed: () => _openNote(),
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
-              elevation: 2,
-              shape: const CircleBorder(),
-              tooltip: 'ノートを作る',
-              child: const AppIcon(AppIcons.plus, size: 30),
+              elevation: 0,
+              highlightElevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              icon: const AppIcon(AppIcons.plus, size: 24),
+              label: const Text(
+                'ノート',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ),
@@ -158,14 +166,18 @@ class _NoteTile extends StatelessWidget {
       if (updatedByName.isNotEmpty) updatedByName,
     ].join("・");
 
+    // 箱にせず、下の細い線で区切る（Instagram の一覧と同じ）
     return Material(
-      color: p.field,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
+      color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 14),
           child: Row(
             children: [
               SizedBox(
@@ -189,8 +201,8 @@ class _NoteTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: title.isEmpty ? p.muted : p.text,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (body.isNotEmpty) ...[
@@ -199,7 +211,7 @@ class _NoteTile extends StatelessWidget {
                         body,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: p.secondary, fontSize: 12.5),
+                        style: TextStyle(color: p.secondary, fontSize: 13),
                       ),
                     ],
                     if (updatedText.isNotEmpty) ...[
@@ -208,7 +220,7 @@ class _NoteTile extends StatelessWidget {
                         updatedText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: p.muted, fontSize: 11.5),
+                        style: TextStyle(color: p.muted, fontSize: 12),
                       ),
                     ],
                   ],

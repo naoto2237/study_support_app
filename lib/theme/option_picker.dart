@@ -9,6 +9,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -28,10 +29,10 @@ Future<String?> showOptionPicker(
 
   final result = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: context.pal.card,
+    backgroundColor: HomeTone.bg(context),
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (sheetContext) {
       final p = sheetContext.pal;
@@ -57,9 +58,11 @@ Future<String?> showOptionPicker(
             color: isSelected ? Colors.white : p.text,
           ),
           selectedColor: AppColors.primary,
-          backgroundColor: p.field,
+          backgroundColor: HomeTone.fill(context),
           side: BorderSide.none,
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         );
       }
@@ -77,7 +80,7 @@ Future<String?> showOptionPicker(
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: p.border,
+                    color: HomeTone.ringOff(context),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -167,7 +170,7 @@ class OptionField extends FormField<String> {
                      vertical: 14,
                    ),
                    decoration: BoxDecoration(
-                     color: p.field,
+                     color: HomeTone.fill(context),
                      borderRadius: BorderRadius.circular(radius),
                      border: Border.all(
                        color: hasError
@@ -231,10 +234,10 @@ Future<List<String>?> showMultiOptionPicker(
 
   final result = await showModalBottomSheet<List<String>>(
     context: context,
-    backgroundColor: context.pal.card,
+    backgroundColor: HomeTone.bg(context),
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (sheetContext) {
       return StatefulBuilder(
@@ -368,7 +371,9 @@ Future<List<String>?> showMultiOptionPicker(
                           backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          shape: const StadiumBorder(),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         child: Text(
                           doneLabel,
@@ -412,10 +417,10 @@ Widget _multiChip({
       color: on ? Colors.white : p.text,
     ),
     selectedColor: AppColors.primary,
-    backgroundColor: p.field,
-    disabledColor: p.field,
+    backgroundColor: HomeTone.fillNow,
+    disabledColor: HomeTone.fillNow,
     side: BorderSide.none,
-    shape: const StadiumBorder(),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
   );
 }
@@ -429,14 +434,13 @@ Widget _categoryChip({
   required AppPalette p,
 }) {
   return Material(
-    color: active
-        ? (p.isDark
-              ? AppColors.primary.withValues(alpha: 0.22)
-              : AppColors.primarySoft)
-        : p.card,
-    shape: const StadiumBorder(),
+    // えらんだもの：濃い面に白い字／えらんでいないもの：灰色の面
+    color: active ? p.text : HomeTone.fillNow,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     child: InkWell(
-      customBorder: const StadiumBorder(),
+      customBorder: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -446,12 +450,9 @@ Widget _categoryChip({
             Text(
               name,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 13,
                 fontWeight: FontWeight.bold,
-                // うすい青の上は、ダークモードでも濃い青の文字
-                color: active
-                    ? (p.isDark ? p.text : AppColors.primaryDeep)
-                    : p.secondary,
+                color: active ? HomeTone.bgNow : p.secondary,
               ),
             ),
             if (count > 0) ...[

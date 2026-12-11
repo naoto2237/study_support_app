@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
@@ -160,23 +161,26 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
 
       // ==================================================
       // AppBar
       // ==================================================
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        backgroundColor: context.pal.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
 
         title: Text(
           'アイコンを調整',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: context.pal.text,
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -253,7 +257,7 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
 
                       child: ClipRect(
                         child: Container(
-                          color: context.pal.card,
+                          color: HomeTone.fill(context),
 
                           child: Transform.translate(
                             offset: _offset,
@@ -314,7 +318,7 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
 
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(6),
                     ),
 
                     child: const Text(
@@ -337,9 +341,9 @@ class _ProfileIconAdjustScreenState extends State<ProfileIconAdjustScreen> {
                 bottom: 16,
 
                 child: Material(
-                  color: context.pal.card,
+                  color: HomeTone.fill(context),
                   shape: const CircleBorder(),
-                  elevation: 2,
+                  elevation: 0,
 
                   child: InkWell(
                     customBorder: const CircleBorder(),

@@ -5,7 +5,7 @@
 // 開き方: main.dart の MainNavigationScreen
 // ・「自分の記録」タブ: my_record/my_record_screen.dart
 // ・「他の人と比較」タブ: comparison/comparison_screen.dart
-// ・上部：チャット・通知のアイコン
+// ・上部：チャット・通知のアイコン。その下に、字の下に細い線のタブ（ホームと同じ形）
 // ======================================================================
 
 import 'package:flutter/material.dart';
@@ -17,7 +17,8 @@ import 'package:study_support_app/screens/record/my_record/my_record_screen.dart
 import 'package:study_support_app/screens/record/comparison/comparison_screen.dart';
 import 'package:study_support_app/screens/chat/chat_button.dart';
 import 'package:study_support_app/screens/notification/notification_bell.dart';
-import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/home_tone.dart';
+import 'package:study_support_app/theme/line_tab_bar.dart';
 
 class RecordScreen extends StatefulWidget {
   final String? userId;
@@ -106,109 +107,51 @@ class _RecordScreenState extends State<RecordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final unselectedLabelColor = isDark
-        ? Colors.white70
-        : AppColors.primaryDeep;
+    final bg = HomeTone.bg(context);
 
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: context.pal.card,
+        backgroundColor: bg,
 
         // ========================================================
         // AppBar
         // ========================================================
         appBar: AppBar(
-          centerTitle: false,
-          backgroundColor: context.pal.card,
+          backgroundColor: bg,
           surfaceTintColor: Colors.transparent,
           scrolledUnderElevation: 0,
           elevation: 0,
 
           title: Text(
             "学習記録",
+            // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 1.3),
             style: TextStyle(
               color: context.pal.text,
-              fontSize: 19,
+              fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
 
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(left: 9),
-              // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
-              child: ChatButton(
-                color: context.pal.text,
-                badgeBorderColor: context.pal.card,
-              ),
-            ),
+            // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
+            ChatButton(color: context.pal.text, badgeBorderColor: bg),
 
-            Padding(
-              padding: const EdgeInsets.only(right: 7),
-              child: NotificationBellButton(
-                color: context.pal.text,
-                badgeBorderColor: context.pal.card,
-              ),
+            NotificationBellButton(
+              color: context.pal.text,
+              badgeBorderColor: bg,
             ),
           ],
 
           iconTheme: IconThemeData(color: context.pal.text),
 
           // ======================================================
-          // タブ
+          // タブ（ホームと同じ、字の下に細い線）
           // ======================================================
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(56),
-            child: Container(
-              height: 44,
-              margin: const EdgeInsets.fromLTRB(17, 2, 17, 10),
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: context.pal.primarySoft,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: TabBar(
-                // 選んだタブは、青い角丸の面にする（白い文字が読みやすい、少し濃い色）
-                indicatorSize: TabBarIndicatorSize.tab,
-
-                indicator: BoxDecoration(
-                  color: AppColors.primaryStrong,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                dividerColor: Colors.transparent,
-                splashBorderRadius: BorderRadius.circular(18),
-
-                labelColor: Colors.white,
-
-                unselectedLabelColor: unselectedLabelColor,
-
-                tabs: const [
-                  Tab(
-                    child: Text(
-                      "自分の記録",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
-                      ),
-                    ),
-                  ),
-
-                  Tab(
-                    child: Text(
-                      "他の人と比較",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          bottom: const LineTabBar(labels: ["自分の記録", "他の人と比較"]),
         ),
 
         // ========================================================

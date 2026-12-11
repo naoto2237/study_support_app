@@ -11,8 +11,6 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:study_support_app/theme/app_colors.dart';
 
 // 濃い青の面に白い文字
 // （うすい青だと、棒のうしろの土台の色とまざって見えにくいため）
@@ -30,9 +28,12 @@ class ChartTooltip extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(maxWidth: 240),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      // 黒に近い灰色の小さな吹き出し（色のついた大きな面は使わない。DESIGN.md）
       decoration: BoxDecoration(
-        color: AppColors.primaryDeep,
-        borderRadius: BorderRadius.circular(18),
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF3A3A3A)
+            : const Color(0xFF262626),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -61,10 +62,12 @@ class ChartTooltip extends StatelessWidget {
           for (final m in RegExp(r'(\d+)(\D+)').allMatches(value)) ...[
             TextSpan(
               text: m.group(1),
-              style: GoogleFonts.outfit(
+              style: TextStyle(
+                fontFamily: 'Roboto',
+                fontFeatures: const [FontFeature.tabularFigures()],
                 color: Colors.white,
                 fontSize: size,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 height: 1.2,
               ),
             ),
@@ -73,7 +76,7 @@ class ChartTooltip extends StatelessWidget {
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 12,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -89,14 +92,14 @@ class ChartTooltip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         text,
-        style: TextStyle(
-          color: AppColors.primaryDeep,
+        style: const TextStyle(
+          color: Color(0xFF262626),
           fontSize: 12,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

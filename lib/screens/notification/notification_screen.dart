@@ -19,6 +19,7 @@ import 'dart:async';
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
 import 'package:study_support_app/screens/link/qna_screen.dart';
 import 'package:study_support_app/services/block_list.dart';
@@ -119,12 +120,11 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
 
@@ -137,9 +137,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
         title: Text(
           '通知',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: p.text,
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -419,7 +423,7 @@ class _NotificationRowState extends State<_NotificationRow> {
         final String icon = (data?['icon'] ?? item.savedIcon).toString();
 
         return Material(
-          color: p.card,
+          color: HomeTone.bg(context),
           child: InkWell(
             onTap: item.userId.isEmpty ? null : () => _open(context),
             child: Container(
@@ -441,17 +445,17 @@ class _NotificationRowState extends State<_NotificationRow> {
                           height: 48,
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
-                            color: p.card,
+                            color: HomeTone.bg(context),
                             shape: BoxShape.circle,
                           ),
                           child: CircleAvatar(
-                            radius: 22,
-                            backgroundColor: AppColors.primarySoft,
+                            radius: 24,
+                            backgroundColor: HomeTone.fill(context),
                             backgroundImage: icon.isNotEmpty
                                 ? NetworkImage(icon)
                                 : null,
                             child: icon.isEmpty
-                                ? NoPhotoMark(diameter: 44)
+                                ? NoPhotoMark(diameter: 48)
                                 : null,
                           ),
                         ),
@@ -464,7 +468,10 @@ class _NotificationRowState extends State<_NotificationRow> {
                             decoration: BoxDecoration(
                               color: AppColors.primary,
                               shape: BoxShape.circle,
-                              border: Border.all(color: p.card, width: 2),
+                              border: Border.all(
+                                color: HomeTone.bg(context),
+                                width: 2,
+                              ),
                             ),
                             child: AppIcon(
                               _kindIcon,
@@ -497,7 +504,7 @@ class _NotificationRowState extends State<_NotificationRow> {
                             ],
                           ),
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14,
                             height: 1.4,
                             color: p.text,
                           ),

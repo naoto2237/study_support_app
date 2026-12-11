@@ -10,6 +10,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -28,27 +30,12 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       BlockList.watchList();
 
   Future<void> _unblock(String uid, String name) async {
-    final p = context.pal;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: p.card,
-        surfaceTintColor: Colors.transparent,
-        content: Text(
-          '$name さんのブロックをやめますか？\n友達には、もどりません。',
-          style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('キャンセル', style: TextStyle(color: p.secondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('解除する', style: TextStyle(color: AppColors.primaryInk)),
-          ),
-        ],
-      ),
+    // ほかの確認と同じ形の窓
+    final ok = await showConfirmDialog(
+      context,
+      title: 'ブロックをやめますか？',
+      message: '$name さんのブロックをやめます。友達には、もどりません。',
+      okText: '解除する',
     );
     if (ok != true) return;
 
@@ -67,18 +54,21 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'ブロックした人',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
         ),
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         iconTheme: IconThemeData(color: p.text),
         foregroundColor: p.text,
       ),
@@ -154,10 +144,10 @@ class _BlockedRow extends StatelessWidget {
           child: Row(
             children: [
               CircleAvatar(
-                radius: 26,
-                backgroundColor: AppColors.primarySoft,
+                radius: 28,
+                backgroundColor: HomeTone.fill(context),
                 backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-                child: icon.isEmpty ? NoPhotoMark(diameter: 52) : null,
+                child: icon.isEmpty ? NoPhotoMark(diameter: 56) : null,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -168,21 +158,27 @@ class _BlockedRow extends StatelessWidget {
                   style: TextStyle(
                     color: p.text,
                     fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: () => onUnblock(uid, name),
-                style: TextButton.styleFrom(
-                  backgroundColor: p.primarySoft,
-                  foregroundColor: p.primaryText,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                ),
-                child: const Text(
-                  '解除',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+              // ほかの灰色のボタンと同じ（高さ36・角丸8・黒い字）
+              SizedBox(
+                height: 36,
+                child: TextButton(
+                  onPressed: () => onUnblock(uid, name),
+                  style: TextButton.styleFrom(
+                    backgroundColor: HomeTone.fill(context),
+                    foregroundColor: p.text,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                  ),
+                  child: const Text(
+                    '解除',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
             ],

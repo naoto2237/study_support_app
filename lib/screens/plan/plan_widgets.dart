@@ -1,16 +1,18 @@
 // ======================================================================
 // 【部品】学習計画の画面で使う部品
 //
-// 主なもの: PlanCard / PlanItemRow / PlanAiCard / planSubjectColor
+// 主なもの: PlanCard / PlanItemRow / PlanAiButton / PlanTextButton / planSubjectColor
 // 使う画面: plan_screen.dart・all_plans_screen.dart・ai_plan_screen.dart
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/services/study_plan.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/time_spans.dart';
 
 // 教科のアイコンの色（見分けやすいよう、教科ごとに変える）
 Color planSubjectColor(String subject) => switch (subject) {
@@ -20,27 +22,35 @@ Color planSubjectColor(String subject) => switch (subject) {
   _ => AppColors.primary,
 };
 
-// 白い角丸のカード（色をわたすと、その色の面）
+// 区切り（箱にはのせず、下に細い線。ホームと同じ）
+// flat：箱にのせず、白い地に直接のせる（ホームと同じ。見出しのある区切り）
 class PlanCard extends StatelessWidget {
   final Widget child;
   final Color? color;
   final EdgeInsets padding;
+  final bool flat;
 
   const PlanCard({
     super.key,
     required this.child,
     this.color,
-    this.padding = const EdgeInsets.fromLTRB(18, 16, 18, 16),
+    this.padding = const EdgeInsets.all(16),
+    this.flat = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (flat) return SizedBox(width: double.infinity, child: child);
+
+    // 箱にはのせず、下に細い線を引いて区切る（ホームと同じ。DESIGN.md）
     return Container(
       width: double.infinity,
-      padding: padding,
+      padding: EdgeInsets.only(top: padding.top, bottom: padding.bottom),
       decoration: BoxDecoration(
-        color: color ?? context.pal.card,
-        borderRadius: BorderRadius.circular(22),
+        color: color,
+        border: Border(
+          bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+        ),
       ),
       child: child,
     );
@@ -53,9 +63,13 @@ class PlanItemRow extends StatelessWidget {
   final ValueChanged<bool> onDone;
   final VoidCallback? onTap;
 
+  // どの試験のやることか（わたすと、やることの下に小さく出す）
+  final String? planName;
+
   const PlanItemRow({
     super.key,
     required this.item,
+    this.planName,
     required this.onDone,
     this.onTap,
   });
@@ -64,18 +78,18 @@ class PlanItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
 
+    // 行は、角丸をつけずに横いっぱいを押せる（Instagram の一覧と同じ）
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
             // 終わったかの丸（押しやすいよう、まわりを広くとる）
             Semantics(
               button: true,
               checked: item.done,
-              label: '${item.subject} ${item.title}',
+              label: '${item.subject} ${item.title}'.trim(),
               excludeSemantics: true,
               child: InkResponse(
                 onTap: () => onDone(!item.done),
@@ -95,10 +109,8 @@ class PlanItemRow extends StatelessWidget {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: p.isDark
-                                    ? Colors.white38
-                                    : const Color(0xFF9AA3AE),
-                                width: 1.6,
+                                color: HomeTone.ringOff(context),
+                                width: 1.5,
                               ),
                             ),
                           ),
@@ -114,31 +126,51 @@ class PlanItemRow extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
                     TextSpan(
-                      text: '${item.subject}　',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      children: [
+                        // 教科のないやることは、やることだけ
+                        if (item.subject.isNotEmpty)
+                          TextSpan(
+                            text: '${item.subject}　',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        TextSpan(text: item.title),
+                      ],
                     ),
-                    TextSpan(text: item.title),
-                  ],
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  height: 1.35,
-                  color: item.done ? p.muted : p.text,
-                  decoration: item.done ? TextDecoration.lineThrough : null,
-                  decorationColor: p.muted,
-                ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      color: item.done ? p.muted : p.text,
+                      decoration: item.done ? TextDecoration.lineThrough : null,
+                      decorationColor: p.muted,
+                    ),
+                  ),
+                  if (planName != null)
+                    Text(
+                      planName!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: p.secondary),
+                    ),
+                ],
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              StudyPlan.minutesLabel(item.minutes),
-              style: TextStyle(fontSize: 13, color: p.secondary),
+            Text.rich(
+              TextSpan(
+                children: timeSpans(
+                  StudyPlan.minutesLabel(item.minutes),
+                  color: p.secondary,
+                  numberSize: 14,
+                  unitSize: 12,
+                ),
+              ),
             ),
           ],
         ),
@@ -147,103 +179,91 @@ class PlanItemRow extends StatelessWidget {
   }
 }
 
-// AI に頼むボタン（うすい色の面）
-class PlanAiCard extends StatelessWidget {
-  final String title;
+// AI に頼むボタン（幅いっぱい・高さ44・角丸10）
+// ・primary：青い主なボタン（計画がないとき）。false：灰色のボタン（立てなおすとき）
+// ・note は、ボタンの下にうすい字で出す
+class PlanAiButton extends StatelessWidget {
+  final String text;
   final String note;
+  final bool primary;
   final VoidCallback onTap;
 
-  const PlanAiCard({
+  const PlanAiButton({
     super.key,
-    required this.title,
+    required this.text,
     required this.note,
+    required this.primary,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final background = primary ? AppColors.primary : HomeTone.fill(context);
+    final foreground = primary ? Colors.white : p.text;
 
-    return Material(
-      color: p.primarySoft,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-          child: Row(
-            children: [
-              AppIcon(AppIcons.sparkle, size: 26, color: AppColors.primaryInk),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryInk,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      note,
-                      style: TextStyle(fontSize: 12.5, color: p.secondary),
-                    ),
-                  ],
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 44,
+          child: ElevatedButton.icon(
+            onPressed: onTap,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: background,
+              foregroundColor: foreground,
+              elevation: 0,
+              shadowColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
               ),
-              AppIcon(
-                AppIcons.caretRight,
-                size: 20,
-                color: AppColors.primaryInk,
-              ),
-            ],
+            ),
+            icon: AppIcon(AppIcons.sparkle, size: 20, color: foreground),
+            label: Text(
+              text,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: 6),
+        Text(
+          note,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: p.secondary),
+        ),
+      ],
     );
   }
 }
 
-// 文字だけの小さなボタン（「やることを足す」「すべての計画を見る」など）
+// 字だけの小さなボタン（「やることを足す」など）
+// ・青い字（primaryInk）14・w600、押しやすい高さ48。左は、まわりの余白（17）にそろえる
 class PlanTextButton extends StatelessWidget {
   final IconData icon;
   final String text;
   final VoidCallback onTap;
-  final bool iconAfter;
 
   const PlanTextButton({
     super.key,
     required this.icon,
     required this.text,
     required this.onTap,
-    this.iconAfter = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.primaryInk;
-    final iconWidget = AppIcon(icon, size: 19, color: color);
-    final label = Text(
-      text,
-      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
-    );
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: iconAfter
-              ? [label, const SizedBox(width: 4), iconWidget]
-              : [iconWidget, const SizedBox(width: 8), label],
-        ),
+    return TextButton.icon(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.primaryInk,
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.only(right: 8),
+        alignment: Alignment.centerLeft,
+      ),
+      icon: AppIcon(icon, size: 19, color: AppColors.primaryInk),
+      label: Text(
+        text,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -37,7 +37,7 @@ class ProfileEditFields extends StatelessWidget {
         Text(
           "プロフィール",
           style: TextStyle(
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.bold,
             color: context.pal.text,
           ),

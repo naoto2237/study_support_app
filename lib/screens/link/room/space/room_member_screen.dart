@@ -17,6 +17,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart'
     show PartnerAvatar;
@@ -93,7 +94,7 @@ class _RoomMemberScreenState extends State<RoomMemberScreen> {
             return ListView.separated(
               padding: const EdgeInsets.fromLTRB(17, 14, 17, 24),
               itemCount: sorted.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox.shrink(),
               itemBuilder: (context, index) {
                 final uid = sorted[index].id;
 
@@ -200,18 +201,22 @@ class _MemberTileState extends State<MemberTile> {
         // 勉強中の人だけ、1秒ごとに時間を進める
         _isStudying = studyingSince != null;
 
+        // 箱にせず、下の細い線で区切る（Instagram の一覧と同じ）
         return Material(
-          color: p.field,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
+          color: Colors.transparent,
           child: InkWell(
             // 押すと、その人のページを開く（自分は開かない）
             onTap: _isMe ? null : () => openUserProfile(context, widget.uid),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
               child: Row(
                 children: [
-                  PartnerAvatar(icon: icon, radius: 23),
+                  PartnerAvatar(icon: icon, radius: 28),
 
                   const SizedBox(width: 12),
 
@@ -229,8 +234,8 @@ class _MemberTileState extends State<MemberTile> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: p.text,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -250,7 +255,7 @@ class _MemberTileState extends State<MemberTile> {
                             userId,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: p.muted, fontSize: 11.5),
+                            style: TextStyle(color: p.secondary, fontSize: 14),
                           ),
 
                         const SizedBox(height: 4),
@@ -267,16 +272,13 @@ class _MemberTileState extends State<MemberTile> {
                               "今日 ",
                               style: TextStyle(
                                 color: p.secondary,
-                                fontSize: 12.5,
+                                fontSize: 13,
                               ),
                             ),
                             if (!isPublic)
                               Text(
                                 "非公開",
-                                style: TextStyle(
-                                  color: p.muted,
-                                  fontSize: 12.5,
-                                ),
+                                style: TextStyle(color: p.muted, fontSize: 13),
                               )
                             else if (_isMe)
                               ValueListenableBuilder<int>(
@@ -347,26 +349,26 @@ class _MemberTileState extends State<MemberTile> {
       _durationLabel(seconds),
       style: TextStyle(
         color: context.pal.text,
-        fontSize: 12.5,
+        fontSize: 13,
         fontWeight: FontWeight.bold,
       ),
     );
   }
 
-  // 「オーナー」「あなた」の札（うすい青の面に青い文字）
+  // 「オーナー」「あなた」の札（灰色の面に青い文字、12）
   Widget _badge(String text) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: context.pal.primarySoft,
-        borderRadius: BorderRadius.circular(12),
+        color: HomeTone.fill(context),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: context.pal.primaryText,
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
+          color: AppColors.primaryInk,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

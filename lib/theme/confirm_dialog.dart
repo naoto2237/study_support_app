@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -24,9 +25,15 @@ Future<bool?> showConfirmDialog(
   return showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      // 角丸12。暗い画面では、うしろと分かるよう細い線をつける（showErrorDialog と同じ）
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: p.isDark
+            ? BorderSide(color: HomeTone.line(context), width: 0.5)
+            : BorderSide.none,
+      ),
       title: Text(
         title,
         style: TextStyle(
@@ -49,7 +56,7 @@ Future<bool?> showConfirmDialog(
           child: Text(
             okText,
             style: TextStyle(
-              color: okColor ?? AppColors.primary,
+              color: okColor ?? AppColors.primaryInk,
               fontWeight: FontWeight.bold,
             ),
           ),

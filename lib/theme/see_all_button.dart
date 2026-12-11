@@ -7,7 +7,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/app_colors.dart';
 
 class SeeAllButton extends StatelessWidget {
   final VoidCallback? onPressed;
@@ -20,7 +20,7 @@ class SeeAllButton extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: context.pal.primaryText,
+        foregroundColor: AppColors.primaryInk,
         padding: const EdgeInsets.only(left: 8),
       ),
       child: Row(

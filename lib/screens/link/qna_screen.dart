@@ -19,6 +19,7 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/services/qna_notifier.dart';
 import 'package:study_support_app/theme/empty_message.dart';
@@ -283,8 +284,6 @@ class _QnaListScreenState extends State<QnaListScreen> {
     );
   }
 
-  static Color get _blue => AppColors.primary;
-
   // ブロックした人が変わったら、一覧を出しなおす
   void _onBlockChanged() {
     if (mounted) setState(() {});
@@ -320,27 +319,22 @@ class _QnaListScreenState extends State<QnaListScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: _blue, width: 2),
-            ),
-            child: AppIcon(icon, color: _blue, size: 30),
-          ),
-          const SizedBox(height: 12),
+          // 大きな太字の見出しと、うすい字の説明（EmptyMessage と同じ形）
           Text(
             title,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 15, color: context.pal.text),
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: context.pal.text,
+            ),
           ),
           if (subtitle != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: context.pal.muted),
+              style: TextStyle(fontSize: 14, color: context.pal.secondary),
             ),
           ],
         ],
@@ -353,9 +347,12 @@ class _QnaListScreenState extends State<QnaListScreen> {
     final p = context.pal;
     final answerCount = q.totalAnswers;
 
+    // 箱にせず、下の細い線で区切る（Instagram の投稿の並びのように）
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
       child: LinkCard(
+        flat: true,
+        padding: const EdgeInsets.symmetric(vertical: 16),
         onTap: () => goDetail(q),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +377,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
               style: TextStyle(
                 fontSize: 16,
                 height: 1.45,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w600,
                 color: p.text,
               ),
             ),
@@ -390,11 +387,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
                 q.previewBody,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.5,
-                  color: p.secondary,
-                ),
+                style: TextStyle(fontSize: 14, height: 1.5, color: p.secondary),
               ),
             ],
             const SizedBox(height: 10),
@@ -414,7 +407,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: p.secondary,
                     ),
@@ -448,32 +441,33 @@ class _QnaListScreenState extends State<QnaListScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: HomeTone.bg(context),
       appBar: AppBar(
-        backgroundColor: p.page,
+        titleSpacing: 0,
+        backgroundColor: HomeTone.bg(context),
         foregroundColor: p.text,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        titleSpacing: 0,
-        title: const Text(
+        title: Text(
           "Q&A",
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: NotificationBellButton(
-              color: p.text,
-              badgeBorderColor: p.page,
-            ),
+          NotificationBellButton(
+            color: p.text,
+            badgeBorderColor: HomeTone.bg(context),
           ),
         ],
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(17, 4, 17, 10),
             child: LinkSearchField(
               controller: searchController,
               hint: "質問を検索",
@@ -536,7 +530,7 @@ class _QnaListScreenState extends State<QnaListScreen> {
 
                 // 右下のボタンに隠れないよう、下を広めにあける
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(17, 0, 17, 96),
                   itemCount: filteredQuestions.length,
                   itemBuilder: (_, i) =>
                       _buildQuestionCard(filteredQuestions[i]),
@@ -549,15 +543,16 @@ class _QnaListScreenState extends State<QnaListScreen> {
 
       // 質問する（文字付きの丸いボタン）
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primaryStrong,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        elevation: 3,
-        shape: const StadiumBorder(),
+        elevation: 0,
+        highlightElevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         onPressed: goPost,
         icon: const AppIcon(AppIcons.pencilSimple),
         label: const Text(
           "質問する",
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -643,18 +638,22 @@ class _QnaPostScreenState extends State<QnaPostScreen> {
         content.text.trim().isNotEmpty;
 
     return Scaffold(
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        backgroundColor: context.pal.card,
+        titleSpacing: 0,
+        backgroundColor: HomeTone.bg(context),
         foregroundColor: context.pal.text,
         elevation: 0,
-        surfaceTintColor: context.pal.card,
+        surfaceTintColor: HomeTone.bg(context),
         scrolledUnderElevation: 0,
-        titleSpacing: 0,
-        title: const Text(
+        title: Text(
           "質問投稿",
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
         ),
       ),
 
@@ -763,7 +762,13 @@ class _QnaPostScreenState extends State<QnaPostScreen> {
             // ==========================================
             Container(
               padding: const EdgeInsets.fromLTRB(17, 10, 17, 12),
-              decoration: BoxDecoration(color: context.pal.card),
+              decoration: BoxDecoration(
+                color: HomeTone.bg(context),
+                // 上に細い線（ここから下が入力の帯だと分かるように）
+                border: Border(
+                  top: BorderSide(color: HomeTone.line(context), width: 0.5),
+                ),
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -782,24 +787,24 @@ class _QnaPostScreenState extends State<QnaPostScreen> {
                     ),
                   SizedBox(
                     width: double.infinity,
-                    height: 50,
+                    height: 44,
                     child: ElevatedButton(
                       onPressed: canSubmit ? submit : null,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryStrong,
+                        backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
-                        disabledBackgroundColor: context.pal.isDark
-                            ? Colors.white12
-                            : AppColors.border,
+                        disabledBackgroundColor: HomeTone.fill(context),
                         disabledForegroundColor: context.pal.muted,
                         elevation: 0,
                         // 両端が丸いボタン
-                        shape: const StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       child: Text(
                         _sending ? "投稿しています…" : "投稿する",
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -976,10 +981,10 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(12),
           ),
           title: Text(
             "${a.userName} さんに返信",
@@ -1081,10 +1086,10 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(12),
           ),
           title: Text(
             "質問を編集",
@@ -1216,13 +1221,14 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
   }
 
   // 「質問者」の小さな札
-  Widget _askerBadge() => const LinkPill('質問者', size: 10.5);
+  Widget _askerBadge() => const LinkPill('質問者', size: 12);
 
-  // うすい灰色の角丸のカード
+  // 箱で囲まず、下に細い線だけ（ホームと同じ区切り）
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
-      color: context.pal.card,
-      borderRadius: BorderRadius.circular(20),
+      border: Border(
+        bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+      ),
     );
   }
 
@@ -1232,7 +1238,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
   Widget _buildQuestionCard(Question q) {
     final p = context.pal;
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      padding: const EdgeInsets.fromLTRB(0, 16, 0, 18),
       decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1297,16 +1303,15 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
     final bool canDelete = a.legacy ? isMyQuestion : isMyAnswer;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(16, 12, 6, 6),
+      padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
       decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              UserIcon(userId: a.userId, userName: a.userName, radius: 14),
-              const SizedBox(width: 8),
+              UserIcon(userId: a.userId, userName: a.userName, radius: 16),
+              const SizedBox(width: 10),
               // 名前と札は左に詰め、メニューは右端に置く
               Expanded(
                 child: Row(
@@ -1368,8 +1373,9 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
             ],
           ),
 
+          // 本文は、名前の下にそろえる（左はアイコンの幅32＋すき間10。Instagram のコメントと同じ）
           Padding(
-            padding: const EdgeInsets.only(right: 10, top: 2),
+            padding: const EdgeInsets.only(left: 42, right: 10),
             child: Text(
               a.text,
               style: TextStyle(
@@ -1392,15 +1398,11 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
               answerId: a.id,
             ),
 
-          // 古い回答の返信（うすい灰色の面にまとめ、少し右に下げる）
+          // 古い回答の返信（面はつけず、少し右に下げるだけ）
           if (a.legacy && a.replies.isNotEmpty)
             Container(
-              margin: const EdgeInsets.fromLTRB(0, 10, 10, 0),
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-              decoration: BoxDecoration(
-                color: context.pal.page,
-                borderRadius: BorderRadius.circular(14),
-              ),
+              margin: const EdgeInsets.fromLTRB(42, 8, 0, 0),
+              padding: const EdgeInsets.fromLTRB(0, 2, 0, 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1432,7 +1434,7 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                                 ],
                               ),
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 13,
                                 height: 1.5,
                                 color: context.pal.text,
                               ),
@@ -1449,19 +1451,23 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
           if (a.legacy)
             const SizedBox(height: 10)
           else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => addReply(a),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primaryInk,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  minimumSize: const Size(0, 36),
-                ),
-                icon: const AppIcon(AppIcons.arrowBendUpLeft, size: 18),
-                label: const Text(
-                  "返信する",
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+            // 「返信する」は、うすい字の小さなボタン（Instagram のコメントの「返信する」と同じ）
+            Padding(
+              padding: const EdgeInsets.only(left: 42),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => addReply(a),
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.pal.secondary,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 40),
+                    alignment: Alignment.centerLeft,
+                  ),
+                  child: const Text(
+                    "返信する",
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
             ),
@@ -1519,18 +1525,22 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
         currentUser != null && q.userId == currentUser.uid;
 
     return Scaffold(
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        backgroundColor: context.pal.card,
+        titleSpacing: 0,
+        backgroundColor: HomeTone.bg(context),
         foregroundColor: context.pal.text,
         elevation: 0,
-        surfaceTintColor: context.pal.card,
+        surfaceTintColor: HomeTone.bg(context),
         scrolledUnderElevation: 0,
-        titleSpacing: 0,
-        title: const Text(
+        title: Text(
           "質問",
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
         ),
         actions: [
           if (isMyQuestion)
@@ -1569,14 +1579,17 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
             // ==========================================
             Expanded(
               child: ListView(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+                padding: EdgeInsets.fromLTRB(17, 4, 17, 16),
                 children: [
                   _buildQuestionCard(q),
 
-                  SizedBox(height: 18),
+                  // 質問と回答の間は、太い灰色の帯（いちばん大きな区切り）
+                  SizedBox(height: 16),
+                  SectionBand(),
+                  SizedBox(height: 16),
 
                   Padding(
-                    padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
+                    padding: EdgeInsets.fromLTRB(0, 0, 0, 10),
                     child: Text(
                       "回答 ${answers.length}件",
                       style: TextStyle(
@@ -1590,30 +1603,10 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                   if (answers.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Column(
-                        children: [
-                          AppIcon(
-                            AppIcons.chatCircle,
-                            color: context.pal.muted,
-                            size: 28,
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            "まだ回答はありません",
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: context.pal.secondary,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            "下の入力欄から、最初の回答を書いてみよう",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: context.pal.muted,
-                            ),
-                          ),
-                        ],
+                      // 何もないときの表示（ほかの画面と同じ）
+                      child: EmptyMessage(
+                        text: "まだ回答はありません",
+                        subText: "下の入力欄から、最初の回答を書いてみよう",
                       ),
                     )
                   else
@@ -1628,7 +1621,13 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
             // ==========================================
             Container(
               padding: const EdgeInsets.fromLTRB(17, 8, 12, 10),
-              decoration: BoxDecoration(color: context.pal.card),
+              decoration: BoxDecoration(
+                color: HomeTone.bg(context),
+                // 上に細い線（ここから下が入力の帯だと分かるように）
+                border: Border(
+                  top: BorderSide(color: HomeTone.line(context), width: 0.5),
+                ),
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -1644,19 +1643,20 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                         hintText: "回答を書く",
                         hintStyle: TextStyle(color: context.pal.muted),
                         filled: true,
-                        fillColor: context.pal.page,
+                        fillColor: HomeTone.fill(context),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 12,
                         ),
+                        // 両はしが丸い形、枠線なし（Instagram のコメント欄と同じ）
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(22),
                           borderSide: BorderSide.none,
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide(color: _blue, width: 1.5),
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
@@ -1675,10 +1675,8 @@ class _QnaDetailScreenState extends State<QnaDetailScreen> {
                             value.text.trim().isNotEmpty && !_sending;
                         return Material(
                           color: canSend
-                              ? AppColors.primaryStrong
-                              : (context.pal.isDark
-                                    ? Colors.white12
-                                    : AppColors.border),
+                              ? AppColors.primary
+                              : HomeTone.fill(context),
                           shape: const CircleBorder(),
                           child: InkWell(
                             customBorder: const CircleBorder(),
@@ -1785,12 +1783,9 @@ class _AnswerRepliesState extends State<_AnswerReplies> {
         if (replies.isEmpty) return SizedBox.shrink();
 
         return Container(
-          margin: EdgeInsets.fromLTRB(0, 10, 10, 0),
-          padding: EdgeInsets.fromLTRB(4, 6, 4, 2),
-          decoration: BoxDecoration(
-            color: context.pal.page,
-            borderRadius: BorderRadius.circular(14),
-          ),
+          // 返信は面をつけず、少し右に下げるだけ
+          margin: EdgeInsets.fromLTRB(42, 6, 0, 0),
+          padding: EdgeInsets.fromLTRB(0, 2, 0, 2),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1799,7 +1794,7 @@ class _AnswerRepliesState extends State<_AnswerReplies> {
                   borderRadius: BorderRadius.circular(8),
                   onLongPress: () => _onLongPress(r),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(8, 4, 8, 6),
+                    padding: EdgeInsets.fromLTRB(0, 4, 8, 6),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1821,7 +1816,7 @@ class _AnswerRepliesState extends State<_AnswerReplies> {
                               ],
                             ),
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 13,
                               height: 1.5,
                               color: context.pal.text,
                             ),
@@ -1857,7 +1852,7 @@ class QaMark extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isQ ? AppColors.primary : context.pal.primarySoft,
+        color: isQ ? AppColors.primary : HomeTone.fill(context),
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
       child: Text(
@@ -1958,7 +1953,7 @@ class _UserIconState extends State<UserIcon> {
         // マイページと同じ画像を表示
         return CircleAvatar(
           radius: widget.radius,
-          backgroundColor: widget.backgroundColor ?? AppColors.primarySoft,
+          backgroundColor: widget.backgroundColor ?? HomeTone.fill(context),
           backgroundImage: NetworkImage(icon),
         );
       },
@@ -1969,7 +1964,7 @@ class _UserIconState extends State<UserIcon> {
   Widget _defaultIcon(BuildContext context) {
     return CircleAvatar(
       radius: widget.radius,
-      backgroundColor: widget.backgroundColor ?? AppColors.primarySoft,
+      backgroundColor: widget.backgroundColor ?? HomeTone.fill(context),
       child: NoPhotoMark(diameter: widget.radius * 2),
     );
   }

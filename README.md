@@ -28,7 +28,7 @@ lib/
     │   ├─ weekday_goal_button.dart   【部品】曜日ごとの目標ボタン
     │   └─ goal_time_setting_screen.dart  曜日ごとの目標時間の設定
     │
-    ├─ ai_support/            下のタブ「AIサポート」
+    ├─ ai_support/            AI の部品（同意の画面・やりとりの形。前の「AIサポート」の画面は今は使っていない）
     │   ├─ ai_screen.dart             AIチャット（新しい会話）
     │   ├─ ai_history_screen.dart     履歴一覧
     │   ├─ ai_history_chat_screen.dart  過去の会話の続き
@@ -36,7 +36,7 @@ lib/
     │   └─ ai_chat_message.dart       【データの形】メッセージ1件分
     │
     ├─ link/                  下のタブ「Link」
-    │   ├─ link_screen.dart           Link（ユーザー検索・Q&A・ルームの入口）
+    │   ├─ link_screen.dart           Link（上にユーザーを探す検索欄、下にルーム・Q&A の入口）
     │   ├─ user_search_screen.dart    ユーザー検索
     │   ├─ user_profile_screen.dart   相手のプロフィール
     │   ├─ qna_screen.dart            Q&A

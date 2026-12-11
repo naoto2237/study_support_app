@@ -15,6 +15,7 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart'
     show PartnerAvatar;
 import 'package:study_support_app/theme/app_colors.dart';
@@ -279,6 +280,7 @@ class _ChatInputArea extends StatelessWidget {
     final p = context.pal;
     final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
 
+    // 入力欄は、両はしが丸い形（Instagram の DM と同じ）
     OutlineInputBorder pill(Color color, double width) {
       return OutlineInputBorder(
         borderRadius: BorderRadius.circular(22),
@@ -291,7 +293,13 @@ class _ChatInputArea extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardHeight),
       child: Container(
-        decoration: BoxDecoration(color: p.card),
+        decoration: BoxDecoration(
+          color: HomeTone.bg(context),
+          // 上に細い線（ここから下が入力の帯だと分かるように）
+          border: Border(
+            top: BorderSide(color: HomeTone.line(context), width: 0.5),
+          ),
+        ),
         child: SafeArea(
           top: false,
           child: Padding(
@@ -311,7 +319,7 @@ class _ChatInputArea extends StatelessWidget {
                       hintText: 'メッセージを入力',
                       hintStyle: TextStyle(color: p.muted, fontSize: 15),
                       filled: true,
-                      fillColor: p.field,
+                      fillColor: HomeTone.fill(context),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -319,7 +327,7 @@ class _ChatInputArea extends StatelessWidget {
                       ),
                       border: pill(Colors.transparent, 0),
                       enabledBorder: pill(Colors.transparent, 0),
-                      focusedBorder: pill(AppColors.primary, 1.5),
+                      focusedBorder: pill(Colors.transparent, 0),
                     ),
                   ),
                 ),
@@ -335,7 +343,7 @@ class _ChatInputArea extends StatelessWidget {
                     return Material(
                       color: canSend
                           ? AppColors.primary
-                          : (p.isDark ? Colors.white12 : AppColors.border),
+                          : HomeTone.fill(context),
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
@@ -422,7 +430,7 @@ class RoomChatBubble extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: isMine ? AppColors.primary : p.field,
+              color: isMine ? AppColors.primary : HomeTone.fill(context),
               // AIサポートと同じく、角を1つだけ小さく丸めて「とがり」をつける
               // （自分は右上、相手は左上）
               borderRadius: BorderRadius.only(

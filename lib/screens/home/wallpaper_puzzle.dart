@@ -2,9 +2,9 @@
 // 【部品】ホームの壁紙（パズル）
 //
 // 主なクラス: WallpaperPuzzle
-// 使う場所: home_screen.dart（日付とタイマーの後ろ）
-// ・青い台に、写真のピースを1つずつはめていく（台にはピースの形を出さない）。目標に近づくほど、ピースが埋まる
-//   （達成すると、写真がぜんぶそろう）
+// 使う場所: home_screen.dart（景色の場所。横長 1.91:1 の枠）
+// ・はじめは白黒の写真。勉強した分だけ、色のついたピースが1つずつはまって、写真に色がついていく
+//   （達成すると、写真がぜんぶ色つきになる。台にはピースの形を出さない）
 // ・はまる順番は、日ごとに変わる
 // ======================================================================
 
@@ -13,10 +13,12 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 
 class WallpaperPuzzle extends StatelessWidget {
-  static const int cols = 5;
-  static const int rows = 7;
+  // 横長の枠（1.91:1）に合わせて、ピースがほぼ正方形になる数（2026-12-11。前は縦長用の 5×7）
+  static const int cols = 7;
+  static const int rows = 4;
   static const int pieceCount = cols * rows;
 
   final String imagePath;
@@ -33,12 +35,6 @@ class WallpaperPuzzle extends StatelessWidget {
     required this.progress,
     required this.today,
   });
-
-  // 写真は暗くせず、上の白い文字とマークのまわりだけに影をつける
-  static List<Shadow> get textShadows => [
-    Shadow(color: AppColors.tint(Color(0xB3081F38)), blurRadius: 3),
-    Shadow(color: AppColors.tint(const Color(0x80081F38)), blurRadius: 12),
-  ];
 
   // はまっているピースの数
   static int placedCount(double progress) =>
@@ -67,19 +63,47 @@ class WallpaperPuzzle extends StatelessWidget {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 青い台（ピースの形は出さない）
+                  // 台（ピースの形は出さない）
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [AppColors.primaryDeep, AppColors.primary],
-                      ),
+                      // うすい灰色（白い画面の中で、濃い青の板が目立たないように）
+                      color: HomeTone.fill(context),
+                    ),
+                  ),
+
+                  // 同じ写真を白黒で出しておく（ピースがはまると、そこだけ色がつく）
+                  // 2026-12-12：「見えてくる」より「色がついていく」に見えるよう、白黒の写真をはっきり出す
+                  Opacity(
+                    opacity: 0.75,
+                    child: ColorFiltered(
+                      colorFilter: const ColorFilter.matrix([
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                      ]),
+                      child: _photo(image),
                     ),
                   ),
 
                   // はまり終わったピース。1つの形にまとめて、写真を1回だけ切り抜く
-                  // （1つずつ切り抜くと、ふちのすき間から青い台が線のように見える）
+                  // （1つずつ切り抜くと、ふちのすき間から台が線のように見える）
                   if (placed >= pieceCount)
                     _photo(image)
                   else if (placed >= 1)

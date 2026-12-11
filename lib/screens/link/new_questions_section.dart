@@ -2,6 +2,7 @@
 // 【部品】Link 画面の下の「新しい質問」（Q&A の新しい質問を3つまで出す）
 //
 // 主なクラス: NewQuestionsSection（読みこみ）/ NewQuestionsList（見た目）
+// ・1つずつカードにする（時刻・回答募集中、質問、送った人・回答の数。2026-12-11）
 // ・押すとその質問へ。「すべて見る」で Q&A の一覧へ
 // ・ブロックした人の質問は出さない。読みこめないときは、何も出さない
 // ======================================================================
@@ -9,6 +10,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/screens/link/link_widgets.dart';
 import 'package:study_support_app/screens/link/qna_screen.dart';
 import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -74,7 +76,7 @@ class NewQuestionsList extends StatelessWidget {
                 '新しい質問',
                 style: TextStyle(
                   color: p.text,
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -82,82 +84,129 @@ class NewQuestionsList extends StatelessWidget {
             SeeAllButton(onPressed: () => _open(context, QnaListScreen())),
           ],
         ),
-        SizedBox(height: 4),
-        Material(
-          color: p.field,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (questions.isEmpty)
-                _row(
-                  context,
-                  title: '最初の質問をしてみよう',
-                  sub: 'わからないことを、みんなに聞けます',
-                  onTap: () => _open(context, QnaListScreen()),
+        const SizedBox(height: 6),
+        if (questions.isEmpty)
+          _card(
+            context,
+            onTap: () => _open(context, QnaListScreen()),
+            child: Row(
+              children: [
+                QaMark(letter: 'Q', size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '最初の質問をしてみよう',
+                        style: TextStyle(
+                          color: p.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'わからないことを、みんなに聞けます',
+                        style: TextStyle(color: p.secondary, fontSize: 14),
+                      ),
+                    ],
+                  ),
                 ),
-              for (final (i, q) in questions.indexed) ...[
-                if (i > 0) Divider(height: 1, indent: 52, color: p.divider),
-                _row(
-                  context,
-                  title: q.displayTitle,
-                  sub:
-                      '${q.totalAnswers > 0 ? '回答 ${q.totalAnswers}件' : '回答募集中'}'
-                      '・${q.postedAtText}',
-                  onTap: () => _open(context, QnaDetailScreen(question: q)),
-                ),
+                AppIcon(AppIcons.caretRight, size: 20, color: p.muted),
               ],
-            ],
+            ),
           ),
+        for (final q in questions)
+          _card(
+            context,
+            onTap: () => _open(context, QnaDetailScreen(question: q)),
+            child: _question(context, q),
+          ),
+      ],
+    );
+  }
+
+  // 質問1つ分（上：時刻と「回答募集中」、まん中：質問、下：送った人と回答の数）
+  Widget _question(BuildContext context, Question q) {
+    final p = context.pal;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                q.postedAtText,
+                style: TextStyle(color: p.muted, fontSize: 12),
+              ),
+            ),
+            if (q.totalAnswers == 0)
+              const LinkPill('回答募集中', tone: LinkPillTone.orange),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          q.displayTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: p.text,
+            fontSize: 16,
+            height: 1.45,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            UserIcon(
+              userId: q.userId,
+              userName: q.userName,
+              radius: 11,
+              tappable: false,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                q.userName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: p.secondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            AppIcon(AppIcons.chatCircle, size: 17, color: p.muted),
+            const SizedBox(width: 4),
+            Text(
+              '${q.totalAnswers}',
+              style: TextStyle(
+                color: p.secondary,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _row(
+  // 1つ分の行（箱にせず、下の細い線で区切る。Q&A の一覧と同じ）。押すと、その質問へ
+  Widget _card(
     BuildContext context, {
-    required String title,
-    required String sub,
     required VoidCallback onTap,
+    required Widget child,
   }) {
-    final p = context.pal;
-
-    return InkWell(
+    return LinkCard(
+      flat: true,
+      padding: const EdgeInsets.symmetric(vertical: 14),
       onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(18, 14, 12, 14),
-        child: Row(
-          children: [
-            QaMark(letter: 'Q', size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: p.text,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: p.secondary, fontSize: 12.5),
-                  ),
-                ],
-              ),
-            ),
-            AppIcon(AppIcons.caretRight, size: 22, color: p.muted),
-          ],
-        ),
-      ),
+      child: child,
     );
   }
 }

@@ -45,8 +45,8 @@ void main() {
     expect(plan[0].minutes, 40);
     // 全角の数字と記号も読める
     expect(plan[1].minutes, 30);
-    // 一覧にない教科は「その他」
-    expect(plan[2].subject, 'その他');
+    // 一覧にない教科は、教科なし（空）
+    expect(plan[2].subject, '');
     // 長すぎる時間は、上限まで
     expect(plan[3].minutes, StudyPlan.maxMinutes);
 
@@ -92,5 +92,57 @@ void main() {
     expect(text, isNot(contains('単語')));
     expect(text, contains('計画|日にち|教科|やること|分'));
     expect(text, contains('試験の日（2026-12-22）まで'));
+  });
+
+  test('ほかの試験のやることは、日ごとの合計だけを AI に知らせる', () {
+    final text = StudyPlan.aiRequest(
+      userText: '計画を作って',
+      test: const PlanTest(
+        id: 'a',
+        name: '英検',
+        date: '2026-12-22',
+        startDate: '2026-12-10',
+      ),
+      items: const [],
+      otherItems: const [
+        PlanItem(
+          planId: 'b',
+          date: '2026-12-12',
+          subject: '数学',
+          title: 'ワーク',
+          minutes: 30,
+        ),
+        PlanItem(
+          planId: 'b',
+          date: '2026-12-12',
+          subject: '理科',
+          title: 'まとめ',
+          minutes: 20,
+        ),
+      ],
+      now: now,
+    );
+    expect(text, contains('計画を作る試験：英検・2026-12-22'));
+    expect(text, contains('2026-12-12 50分'));
+    // ほかの試験のやることの中身は送らない
+    expect(text, isNot(contains('ワーク')));
+  });
+
+  test('どの試験のやることかを保存する（なければ保存しない）', () {
+    const item = PlanItem(
+      planId: 'a',
+      date: '2026-12-12',
+      subject: '数学',
+      title: 'ワーク',
+      minutes: 30,
+    );
+    expect(item.toMap()['planId'], 'a');
+    const none = PlanItem(
+      date: '2026-12-12',
+      subject: '数学',
+      title: 'ワーク',
+      minutes: 30,
+    );
+    expect(none.toMap().containsKey('planId'), isFalse);
   });
 }

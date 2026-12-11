@@ -3,240 +3,95 @@
 //
 // 主なクラス: LinkScreen
 // 開き方: main.dart の MainNavigationScreen
-// ・3つの入口：ユーザー検索／Q&A／ルーム
-// ・その下に、Q&A の新しい質問（new_questions_section.dart）
-// ・上部：チャット・通知のアイコン
+// ・2026-12-12：案A（Instagram の「発見」と同じく、上に検索欄）に決定
+// ・上：ユーザーを探す検索欄（押すとユーザー検索の画面）
+// ・その下：ルーム・Q&A の2つの入口を横に並べ、今のようすを出す（link_doors.dart）
+// ・その下：おすすめのユーザー・おすすめのルーム（link_suggestions.dart）、
+//   Q&A の新しい質問（new_questions_section.dart）。それぞれ「すべて見る」つき
+// ・右上：チャット・通知のアイコン
 // ======================================================================
 
-import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_palette.dart';
-import 'package:study_support_app/screens/link/new_questions_section.dart';
-import 'package:study_support_app/screens/link/user_search_screen.dart';
-import 'package:study_support_app/screens/link/qna_screen.dart';
-import 'package:study_support_app/screens/link/room/room_screen.dart';
+import 'package:study_support_app/screens/link/link_suggestions.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/chat/chat_button.dart';
+import 'package:study_support_app/screens/link/link_doors.dart';
+import 'package:study_support_app/screens/link/new_questions_section.dart';
 import 'package:study_support_app/screens/notification/notification_bell.dart';
-import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_palette.dart';
 
 class LinkScreen extends StatelessWidget {
   const LinkScreen({super.key});
-
-  void _open(BuildContext context, Widget screen) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         elevation: 0,
-        centerTitle: false,
 
         title: Text(
           'Link',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+          // 英字は日本語より小さく見えるので、ほかの画面の名前（21）より大きくして、
+          // 見た目の大きさをそろえる
           style: TextStyle(
             color: p.text,
-            fontSize: 19,
+            fontSize: 24,
             fontWeight: FontWeight.bold,
           ),
         ),
 
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(left: 9),
-            // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
-            child: ChatButton(color: p.text, badgeBorderColor: p.card),
-          ),
+          // 読んでいないメッセージがあると、赤い丸で数を出す（chat_button.dart）
+          ChatButton(color: p.text, badgeBorderColor: HomeTone.bg(context)),
 
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: NotificationBellButton(
-              color: p.text,
-              badgeBorderColor: p.card,
-            ),
+          NotificationBellButton(
+            color: p.text,
+            badgeBorderColor: HomeTone.bg(context),
           ),
         ],
       ),
 
       // スクロールできる作りにして、キーボードで縦が縮んだときも
       // はみ出し（黄色と黒の縞）が出ないようにする
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
+      body: const SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(17, 4, 17, 24),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSearchCard(context),
-            const SizedBox(height: 14),
-            // 左右の高さをそろえる（文字を大きくする設定でも）
+            // ユーザーを探す検索欄（押すと、ユーザー検索の画面）
+            LinkSearchBar(),
+            SizedBox(height: 14),
+            // ルーム・Q&A（左右の高さをそろえる。文字を大きくする設定でも）
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: _buildTile(
-                      context,
-                      icon: AppIcons.question,
-                      iconColor: AppColors.orange,
-                      title: 'Q&A',
-                      subtitle: '質問・回答で\n疑問を解決する',
-                      screen: QnaListScreen(),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _buildTile(
-                      context,
-                      icon: AppIcons.usersThree,
-                      iconColor: AppColors.green,
-                      title: 'ルーム',
-                      subtitle: '同じ目標の仲間と\n交流する',
-                      screen: const RoomScreen(),
-                    ),
-                  ),
+                  Expanded(child: RoomDoor()),
+                  SizedBox(width: 10),
+                  Expanded(child: QnaDoor()),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
-            const NewQuestionsSection(),
+            // おすすめのユーザー・ルーム（上に太い灰色の帯つき。出すものがないときは出さない）
+            SuggestedUsersSection(),
+            SuggestedRoomsSection(),
+            // Q&A の新しい質問
+            SizedBox(height: 18),
+            SectionBand(),
+            SizedBox(height: 16),
+            NewQuestionsSection(),
           ],
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // ユーザー検索（青いカード。カード全体を押せる）
-  // ============================================================
-  Widget _buildSearchCard(BuildContext context) {
-    return Material(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _open(context, const UserSearchScreen()),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '一緒に学ぶ\n仲間を見つけよう',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  height: 1.35,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '同じ目標を持つ仲間とつながって、\n学びをもっと楽しく',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13.5,
-                  height: 1.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 20),
-              // 検索欄の形のボタン
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 15,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                child: Row(
-                  children: [
-                    AppIcon(
-                      AppIcons.userFocus,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'ユーザー検索',
-                        style: TextStyle(
-                          color: AppColors.primaryDeep,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    AppIcon(
-                      AppIcons.arrowRight,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // Q&A・ルーム（うすい青の四角）
-  // ============================================================
-  Widget _buildTile(
-    BuildContext context, {
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String subtitle,
-    required Widget screen,
-  }) {
-    final p = context.pal;
-
-    return Material(
-      color: p.primarySoft,
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _open(context, screen),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 32,
-                child: AppIcon(icon, size: 30, color: iconColor),
-              ),
-              const SizedBox(height: 28),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: p.text,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: p.secondary,
-                  fontSize: 13,
-                  height: 1.45,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

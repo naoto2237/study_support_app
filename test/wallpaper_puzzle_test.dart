@@ -4,7 +4,7 @@ import 'package:study_support_app/screens/home/wallpaper_puzzle.dart';
 void main() {
   test('達成率に合わせてピースがはまり、達成すると全部そろう', () {
     expect(WallpaperPuzzle.placedCount(0), 0);
-    expect(WallpaperPuzzle.placedCount(0.6), 21);
+    expect(WallpaperPuzzle.placedCount(0.6), 16); // 7×4＝28 ピースの6割
     expect(WallpaperPuzzle.placedCount(0.999), WallpaperPuzzle.pieceCount - 1);
     expect(WallpaperPuzzle.placedCount(1.5), WallpaperPuzzle.pieceCount);
   });

@@ -20,8 +20,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/main.dart'
     show dailyTargetHours, todayStudySeconds;
 import 'package:study_support_app/screens/link/room/space/room_chat_screen.dart';
@@ -285,7 +286,6 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
           icon: const AppIcon(AppIcons.dotsThreeVertical, color: Colors.white),
           onPressed: () => _showMenu(roomData, memberCount),
         ),
-        const SizedBox(width: 4),
       ],
     );
   }
@@ -320,7 +320,7 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
           button: true,
           label: "メンバーを見る",
           child: InkWell(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(12),
             onTap: _openMembers,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -402,7 +402,8 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
             valueListenable: StudyTimerRemote.timeText,
             builder: (context, time, _) => Text(
               time,
-              style: GoogleFonts.outfit(
+              style: TextStyle(
+                fontFamily: 'Roboto',
                 color: Colors.white,
                 fontSize: 72,
                 fontWeight: FontWeight.w300,
@@ -439,7 +440,7 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
                     Text(
                       "今日 ${_studyTimeLabel(studySeconds)}　$goalText",
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: _softText, fontSize: 13.5),
+                      style: TextStyle(color: _softText, fontSize: 13),
                     ),
                     if (goalSeconds > 0) ...[
                       const SizedBox(height: 14),
@@ -521,9 +522,11 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
       opacity: enabled ? 1 : 0.5,
       child: Material(
         color: Colors.white,
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         child: InkWell(
-          customBorder: const StadiumBorder(),
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           onTap: enabled
               ? (running ? StudyTimerRemote.stop : StudyTimerRemote.start)
               : null,
@@ -612,12 +615,11 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
   // ============================================================
 
   Widget _buildBottomBar() {
-    final p = context.pal;
-
     return Container(
       decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        color: HomeTone.bgNow,
+        // 上に細い線（ここから下が入力の帯だと分かるように）
+        border: Border(top: BorderSide(color: HomeTone.lineNow, width: 0.5)),
       ),
       child: SafeArea(
         top: false,
@@ -739,7 +741,11 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
+      // 上の角は16（ほかの下から出る画面と同じ）
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (sheetContext) {
         return SafeArea(
           child: Column(
@@ -805,10 +811,10 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(12),
           ),
           title: Text(
             title,
@@ -878,52 +884,16 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
     });
   }
 
-  void _showExitDialog() {
-    final p = context.pal;
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: p.card,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: Text(
-            "ルームから退出",
-            style: TextStyle(
-              color: p.text,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            "このルームから退出しますか？",
-            style: TextStyle(color: p.text, fontSize: 14),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text("キャンセル", style: TextStyle(color: p.secondary)),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _leaveRoom();
-              },
-              child: Text(
-                "退出する",
-                style: TextStyle(
-                  color: AppColors.red,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+  // ほかの画面と同じ確かめの画面（showConfirmDialog）。退出は赤い字
+  Future<void> _showExitDialog() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: "ルームから退出",
+      message: "このルームから退出しますか？",
+      okText: "退出する",
+      okColor: AppColors.red,
     );
+    if (ok == true) await _leaveRoom();
   }
 
   Future<void> _leaveRoom() async {
@@ -940,24 +910,9 @@ class _RoomSpaceScreenState extends State<RoomSpaceScreen> {
 
       if (!mounted) return;
 
-      final p = context.pal;
-
-      showDialog(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: p.card,
-          surfaceTintColor: Colors.transparent,
-          content: Text(
-            "ルームから退出できませんでした。\n通信の状態を確かめて、もう一度お試しください。",
-            style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text("閉じる", style: TextStyle(color: AppColors.primaryInk)),
-            ),
-          ],
-        ),
+      await showErrorDialog(
+        context,
+        "ルームから退出できませんでした。\n通信の状態を確かめて、もう一度お試しください。",
       );
     }
   }
