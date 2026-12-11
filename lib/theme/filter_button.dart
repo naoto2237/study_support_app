@@ -9,6 +9,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/option_picker.dart';
@@ -41,16 +42,19 @@ class FilterButton extends StatelessWidget {
 
     final background = onBlue
         ? (active ? Colors.white : AppColors.primaryDeep)
-        : (active ? AppColors.primary : p.primarySoft);
+        // えらんでいないときは、ホームと同じ灰色の面
+        : (active ? AppColors.primary : HomeTone.fill(context));
     final foreground = onBlue
         ? (active ? AppColors.primaryDeep : Colors.white)
-        : (active ? Colors.white : p.primaryText);
+        : (active ? Colors.white : p.text);
 
     return Material(
       color: background,
-      shape: const StadiumBorder(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: InkWell(
-        customBorder: const StadiumBorder(),
+        customBorder: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
         onTap: () async {
           final picked = await showOptionPicker(
             context,

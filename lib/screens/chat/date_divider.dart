@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 bool isSameDay(DateTime a, DateTime b) =>
@@ -38,8 +39,8 @@ class DateDivider extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
-            color: p.field,
-            borderRadius: BorderRadius.circular(12),
+            color: HomeTone.fill(context),
+            borderRadius: BorderRadius.circular(6),
           ),
           child: Text(
             _label(),

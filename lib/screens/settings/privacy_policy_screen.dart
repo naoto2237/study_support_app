@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/privacy_policy.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -18,23 +19,25 @@ class PrivacyPolicyScreen extends StatelessWidget {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
         title: Text(
           'プライバシーポリシー',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: p.text,
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
           ),
         ),
-        centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         iconTheme: IconThemeData(color: p.text),
       ),
       // 連絡先のメールなどを、指でなぞってコピーできる
@@ -48,21 +51,21 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: _children(p),
+            children: _children(context, p),
           ),
         ),
       ),
     );
   }
 
-  List<Widget> _children(AppPalette p) {
+  List<Widget> _children(BuildContext context, AppPalette p) {
     final widgets = <Widget>[];
     var rows = <PolicyItem>[];
 
     // たまった表の行を、1枚のカードにまとめる
     void addCard() {
       if (rows.isEmpty) return;
-      widgets.add(_card(p, rows));
+      widgets.add(_card(context, p, rows));
       rows = [];
     }
 
@@ -76,7 +79,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
         PolicyKind.heading => _text(
           p,
           item.text,
-          size: 18,
+          size: 16,
           bold: true,
           top: 28,
         ),
@@ -126,20 +129,24 @@ class PrivacyPolicyScreen extends StatelessWidget {
     );
   }
 
-  Widget _card(AppPalette p, List<PolicyItem> rows) {
-    return Container(
-      margin: const EdgeInsets.only(top: 4, bottom: 12),
-      decoration: BoxDecoration(
-        color: p.field,
-        borderRadius: BorderRadius.circular(20),
-      ),
+  // 表の行（灰色の箱には入れず、細い線で区切って並べる）
+  Widget _card(BuildContext context, AppPalette p, List<PolicyItem> rows) {
+    final line = Divider(
+      height: 1,
+      thickness: 0.5,
+      color: HomeTone.line(context),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          line,
           for (int i = 0; i < rows.length; i++) ...[
-            if (i > 0) Divider(height: 1, thickness: 1, color: p.border),
+            if (i > 0) line,
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -159,7 +166,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                           : cell,
                       style: TextStyle(
                         color: p.secondary,
-                        fontSize: 13.5,
+                        fontSize: 13,
                         height: 1.6,
                       ),
                     ),
@@ -167,6 +174,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               ),
             ),
           ],
+          line,
         ],
       ),
     );

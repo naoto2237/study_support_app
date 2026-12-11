@@ -16,6 +16,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/filter_button.dart';
@@ -64,9 +65,9 @@ Future<ComparePartner?> showCompareUserPicker(BuildContext context) {
   return showModalBottomSheet<ComparePartner>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppPalette.of(context).card,
+    backgroundColor: HomeTone.bg(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (_) => const _CompareUserPicker(),
   );
@@ -232,14 +233,14 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: p.muted,
+                  color: HomeTone.ringOff(context),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
 
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 17),
               child: Text(
                 "比較する相手を選ぶ",
                 style: TextStyle(
@@ -258,7 +259,7 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
             _sectionTitle("名前・ユーザーID・学年や目標で探す", p),
 
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 17),
               child: Row(
                 children: [
                   Expanded(
@@ -267,28 +268,35 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
                       textInputAction: TextInputAction.search,
                       onChanged: _onSearchChanged,
                       onSubmitted: (_) => _search(),
-                      style: TextStyle(color: p.text, fontSize: 15),
+                      style: TextStyle(color: p.text, fontSize: 14),
                       cursorColor: AppColors.primary,
                       decoration: InputDecoration(
                         hintText: "名前かIDの最初の文字",
-                        hintStyle: TextStyle(color: p.muted, fontSize: 15),
+                        hintStyle: TextStyle(color: p.muted, fontSize: 14),
                         isDense: true,
                         filled: true,
-                        fillColor: p.primarySoft,
+                        // 検索の欄は、ほかの検索欄と同じ、両はしが丸い灰色の面（枠線なし）
+                        fillColor: HomeTone.fill(context),
+                        prefixIcon: Padding(
+                          padding: const EdgeInsets.only(left: 14, right: 8),
+                          child: AppIcon(
+                            AppIcons.magnifyingGlass,
+                            size: 20,
+                            color: p.text,
+                          ),
+                        ),
+                        prefixIconConstraints: const BoxConstraints(),
                         contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
+                          horizontal: 16,
                           vertical: 13,
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
+                          borderRadius: BorderRadius.circular(30),
                           borderSide: BorderSide.none,
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide(
-                            color: AppColors.primary,
-                            width: 1.5,
-                          ),
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
@@ -308,11 +316,16 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        shape: const StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       child: const Text(
                         "探す",
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -322,7 +335,7 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
 
             // 絞り込み（学年・職種／学習目標）。変えたら、すぐ探しなおす
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              padding: const EdgeInsets.fromLTRB(17, 10, 17, 0),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -363,26 +376,26 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
 
             if (_searchError != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 8, 20, 0),
+                padding: const EdgeInsets.fromLTRB(17, 8, 17, 0),
                 child: Text(
                   _searchError!,
-                  style: TextStyle(color: AppColors.red, fontSize: 12.5),
+                  style: TextStyle(color: AppColors.red, fontSize: 13),
                 ),
               ),
 
             if (!_isSearching && _results != null && _results!.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 8, 20, 0),
+                padding: const EdgeInsets.fromLTRB(17, 8, 17, 0),
                 child: Text(
                   "見つかりませんでした",
-                  style: TextStyle(color: p.secondary, fontSize: 12.5),
+                  style: TextStyle(color: p.secondary, fontSize: 14),
                 ),
               ),
 
             // 探した結果（多いときは、この中でスクロール）
             if (!_isSearching && _results != null && _results!.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                padding: const EdgeInsets.fromLTRB(17, 10, 17, 0),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 200),
                   child: ListView(
@@ -415,12 +428,12 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
 
   Widget _sectionTitle(String text, AppPalette p) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 0, 20, 8),
+      padding: const EdgeInsets.fromLTRB(17, 0, 17, 8),
       child: Text(
         text,
         style: TextStyle(
           color: p.secondary,
-          fontSize: 13.5,
+          fontSize: 13,
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -457,7 +470,7 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
         }
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(17, 0, 17, 24),
           children: [
             Column(
               children: [
@@ -545,10 +558,10 @@ class _PartnerRow extends StatelessWidget {
     return InkWell(
       onTap: canSelect ? onTap : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            PartnerAvatar(icon: partner.icon, radius: 24),
+            PartnerAvatar(icon: partner.icon, radius: 28),
 
             const SizedBox(width: 12),
 
@@ -561,8 +574,8 @@ class _PartnerRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
                       color: p.text,
                     ),
                   ),
@@ -571,7 +584,7 @@ class _PartnerRow extends StatelessWidget {
                       partner.userId,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: p.secondary),
+                      style: TextStyle(fontSize: 14, color: p.secondary),
                     ),
                 ],
               ),
@@ -592,7 +605,10 @@ class _PartnerRow extends StatelessWidget {
                 children: [
                   AppIcon(AppIcons.lock, size: 14, color: p.muted),
                   const SizedBox(width: 3),
-                  Text("非公開", style: TextStyle(color: p.muted, fontSize: 12)),
+                  Text(
+                    "非公開",
+                    style: TextStyle(color: p.secondary, fontSize: 14),
+                  ),
                 ],
               ),
           ],
@@ -607,7 +623,7 @@ class PartnerAvatar extends StatelessWidget {
   final String icon;
   final double radius;
 
-  // 丸の背景の色（画像がないときに見える。指定しないときはうすい青）
+  // 丸の背景の色（画像がないときに見える。指定しないときはホームと同じ灰色）
   final Color? backgroundColor;
 
   const PartnerAvatar({
@@ -621,7 +637,7 @@ class PartnerAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: radius,
-      backgroundColor: backgroundColor ?? AppColors.primarySoft,
+      backgroundColor: backgroundColor ?? HomeTone.fill(context),
       backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
       child: icon.isEmpty ? NoPhotoMark(diameter: radius * 2) : null,
     );

@@ -2,21 +2,43 @@
 // 【タブ】学習記録の「他の人と比較」タブ
 //
 // 主なクラス: ComparisonScreen
-// ・比較する相手（全体のユーザー／特定のユーザー）を切りかえボタンで選ぶ
-// ・特定のユーザーは「相手を選ぶ」で、友達かユーザーIDから選ぶ（compare_user_picker.dart）
-// ・その下に比較結果（comparison_chart_section.dart）を表示
+// ・案1「向かい合う2人」（2026-12-11 に決定。前の青いカードの形はコミット ccaf160 にある）
+// ・上の「あなた VS 相手」のカードと、その下のグラフは comparison_chart_section.dart
+// ・相手（みんなの平均／1人を選ぶ）は「相手を変える」で、下から出る画面で選ぶ（_ConditionSheet）
+//   ・みんなの平均は、学年・職種／学習目標で絞り込める
+//   ・1人を選ぶは、友達かユーザーIDから選ぶ（compare_user_picker.dart）
+// ・記録は「比較する」（下から出る画面では「この相手でくらべる」）を押したときに読む
 // ======================================================================
 
-import 'package:study_support_app/theme/app_icons.dart';
-import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_palette.dart';
-import 'package:study_support_app/screens/record/comparison/comparison_chart_section.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:study_support_app/theme/app_colors.dart';
+import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/profile_options.dart';
-import 'package:study_support_app/theme/filter_button.dart';
 import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart';
+import 'package:study_support_app/screens/record/comparison/comparison_chart_section.dart';
+import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_icons.dart';
+import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/filter_button.dart';
+
+// くらべる相手の条件
+class CompareCondition {
+  // "全体のユーザー" か "特定のユーザー"
+  final String target;
+  final ComparePartner? partner;
+  final String? grade;
+  final String? goal;
+
+  const CompareCondition({
+    this.target = "全体のユーザー",
+    this.partner,
+    this.grade,
+    this.goal,
+  });
+
+  bool get isAverage => target == "全体のユーザー";
+}
 
 class ComparisonScreen extends StatefulWidget {
   final int totalSeconds;
@@ -34,81 +56,27 @@ class _ComparisonScreenState extends State<ComparisonScreen>
   @override
   bool get wantKeepAlive => true;
 
-  String comparisonTarget = "全体のユーザー";
+  // くらべる相手（「比較する」を押すまでは、みんなの平均）
+  CompareCondition _condition = const CompareCondition();
+  bool _isCompared = false;
 
-  // 特定のユーザーで比べる相手（まだ選んでいないときは null）
-  ComparePartner? partner;
-
-  // ユーザー数
-  int userCount = 0;
-  bool isUserCountLoading = true;
-
-  String selectedPeriod = "週";
-  String selectedDate = "";
-  bool isCompared = false;
-
-  // 「比較する」を押したときの相手（下の結果とグラフはこちらを使う）
-  // 上の条件で相手を選びなおしても、もう一度「比較する」を押すまで結果は変えない
-  String comparedTarget = "全体のユーザー";
-  ComparePartner? comparedPartner;
-
-  // 全体のユーザーの絞り込み（学年・職種／学習目標。指定しないときは null）
-  // 上でえらんでいるものと、「比較する」を押したときのもの
-  String? _grade;
-  String? _goal;
-  String? _comparedGrade;
-  String? _comparedGoal;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _loadUserCount();
-  }
-
-  // 全体のユーザー数（絞り込んでいるときは、合う人の数）
-  // 学習記録を公開している人と自分だけを数える（平均に入れる人と同じ）
-  Future<void> _loadUserCount() async {
-    try {
-      Query<Map<String, dynamic>> query = FirebaseFirestore.instance.collection(
-        "users",
-      );
-      if (_grade != null) query = query.where("grade", isEqualTo: _grade);
-      if (_goal != null) query = query.where("goal", isEqualTo: _goal);
-
-      // 学習記録を非公開にしている人（自分はのぞく）は、記録が読めないので平均に入れない
-      // → ここでも同じように数える（グラフの「全体平均（○人）」と同じ人数になる）
-      final snapshot = await query.get();
-      final myUid = FirebaseAuth.instance.currentUser?.uid;
-      final count = snapshot.docs
-          .where((doc) => doc.id == myUid || doc.data()["isPublic"] != false)
-          .length;
-
-      if (!mounted) return;
-
-      setState(() {
-        userCount = count;
-        isUserCountLoading = false;
-      });
-    } catch (e) {
-      debugPrint("ユーザー数の取得に失敗しました: $e");
-
-      if (!mounted) return;
-
-      setState(() {
-        isUserCountLoading = false;
-      });
-    }
-  }
-
-  // 相手を選ぶ画面を開く（選ぶだけで、比較はしない）
-  Future<void> _pickPartner() async {
-    final picked = await showCompareUserPicker(context);
+  // 相手を変える（下から出る画面。「この相手でくらべる」を押したら、すぐ比べる）
+  Future<void> _changeCondition() async {
+    final picked = await showModalBottomSheet<CompareCondition>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: HomeTone.bg(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => _ConditionSheet(initial: _condition),
+    );
 
     if (picked == null || !mounted) return;
 
     setState(() {
-      partner = picked;
+      _condition = picked;
+      _isCompared = true;
     });
   }
 
@@ -117,314 +85,351 @@ class _ComparisonScreenState extends State<ComparisonScreen>
     // 画面を残すために必要（AutomaticKeepAliveClientMixin）
     super.build(context);
 
-    final backgroundColor = context.pal.card;
-
+    // 地はホームと同じ（DESIGN.md）
     return Container(
-      color: backgroundColor,
+      color: HomeTone.bg(context),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
-        child: Column(
-          children: [
-            _buildConditionCard(),
-
-            const SizedBox(height: 14),
-
-            ComparisonChartSection(
-              totalSeconds: widget.totalSeconds,
-              comparisonTarget: comparedTarget,
-              partner: comparedPartner,
-              isCompared: isCompared,
-              grade: comparedTarget == "全体のユーザー" ? _comparedGrade : null,
-              goal: comparedTarget == "全体のユーザー" ? _comparedGoal : null,
-            ),
-          ],
+        padding: const EdgeInsets.fromLTRB(17, 8, 17, 24),
+        child: ComparisonChartSection(
+          totalSeconds: widget.totalSeconds,
+          comparisonTarget: _condition.target,
+          partner: _condition.isAverage ? null : _condition.partner,
+          isCompared: _isCompared,
+          grade: _condition.isAverage ? _condition.grade : null,
+          goal: _condition.isAverage ? _condition.goal : null,
+          onCompare: () => setState(() => _isCompared = true),
+          onChangePartner: _changeCondition,
         ),
       ),
     );
   }
+}
 
-  // ============================================================
-  // 比較条件カード
-  // ============================================================
+// ======================================================================
+// 相手を変える（下から出る画面）
+// ・みんなの平均（学年・目標で絞り込み、何人と比べるかを出す）／1人を選ぶ
+// ・「この相手でくらべる」で、えらんだ条件を返す
+// ======================================================================
 
-  // 青いカード（「自分の記録」のいちばん上と同じ、少し濃い色）。文字は白
-  Widget _buildConditionCard() {
-    const textColor = Colors.white;
-    const secondaryColor = Colors.white;
+class _ConditionSheet extends StatefulWidget {
+  final CompareCondition initial;
 
-    return _card(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "だれと比べる？",
-            style: TextStyle(
-              color: textColor,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+  const _ConditionSheet({required this.initial});
 
-          const SizedBox(height: 14),
+  @override
+  State<_ConditionSheet> createState() => _ConditionSheetState();
+}
 
-          // 相手の切りかえ（青いカードの上なので、えらんでいるものを白にする）
-          _segmented(
-            options: const ["みんなの平均", "1人を選ぶ"],
-            selected: comparisonTarget == "全体のユーザー" ? 0 : 1,
-            onSelected: (index) {
-              setState(() {
-                comparisonTarget = index == 0 ? "全体のユーザー" : "特定のユーザー";
-              });
-            },
-          ),
+class _ConditionSheetState extends State<_ConditionSheet> {
+  late bool _isAverage = widget.initial.isAverage;
+  late ComparePartner? _partner = widget.initial.partner;
+  late String? _grade = widget.initial.grade;
+  late String? _goal = widget.initial.goal;
 
-          // 全体のユーザーを、学年・目標で絞り込む（例：高校2年の人だけの平均）
-          if (comparisonTarget == "全体のユーザー") ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilterButton(
-                  onBlue: true,
-                  title: "学年・職種",
-                  options: ProfileOptions.grades,
-                  value: _grade,
-                  onChanged: (v) {
-                    setState(() {
-                      _grade = v;
-                      isUserCountLoading = true;
-                    });
-                    _loadUserCount();
-                  },
+  // 平均に入れる人数（読みこみ中は null）
+  int? _userCount;
+  int _countLoad = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserCount();
+  }
+
+  // 全体のユーザー数（絞り込んでいるときは、合う人の数）
+  // 学習記録を公開している人と自分だけを数える（平均に入れる人と同じ）
+  Future<void> _loadUserCount() async {
+    final load = ++_countLoad;
+    setState(() => _userCount = null);
+
+    try {
+      Query<Map<String, dynamic>> query = FirebaseFirestore.instance.collection(
+        "users",
+      );
+      if (_grade != null) query = query.where("grade", isEqualTo: _grade);
+      if (_goal != null) query = query.where("goal", isEqualTo: _goal);
+
+      final snapshot = await query.get();
+      final myUid = FirebaseAuth.instance.currentUser?.uid;
+      final count = snapshot.docs
+          .where((doc) => doc.id == myUid || doc.data()["isPublic"] != false)
+          .length;
+
+      if (!mounted || load != _countLoad) return;
+      setState(() => _userCount = count);
+    } catch (e) {
+      debugPrint("ユーザー数の取得に失敗しました: $e");
+      if (!mounted || load != _countLoad) return;
+      setState(() => _userCount = -1);
+    }
+  }
+
+  Future<void> _pickPartner() async {
+    final picked = await showCompareUserPicker(context);
+    if (picked == null || !mounted) return;
+    setState(() => _partner = picked);
+  }
+
+  bool get _canCompare => _isAverage || _partner != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final count = _userCount;
+    final who = (_grade == null && _goal == null)
+        ? "全体"
+        : [?_grade, ?_goal].join("・");
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(17, 12, 17, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: HomeTone.ringOff(context),
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                FilterButton(
-                  onBlue: true,
-                  title: "学習目標",
-                  options: ProfileOptions.goals,
-                  value: _goal,
-                  onChanged: (v) {
-                    setState(() {
-                      _goal = v;
-                      isUserCountLoading = true;
-                    });
-                    _loadUserCount();
-                  },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              "だれとくらべる？",
+              style: TextStyle(
+                color: p.text,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // みんなの平均／1人を選ぶ
+            Row(
+              children: [
+                Expanded(
+                  child: _choice(
+                    icon: AppIcons.usersThree,
+                    color: AppColors.orange,
+                    title: "みんなの平均",
+                    selected: _isAverage,
+                    onTap: () => setState(() => _isAverage = true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _choice(
+                    icon: AppIcons.user,
+                    color: AppColors.primary,
+                    title: "1人を選ぶ",
+                    selected: !_isAverage,
+                    onTap: () {
+                      setState(() => _isAverage = false);
+                      if (_partner == null) _pickPartner();
+                    },
+                  ),
                 ),
               ],
             ),
-          ],
+            const SizedBox(height: 16),
 
-          const SizedBox(height: 14),
-
-          if (comparisonTarget == "全体のユーザー")
-            Text(
-              // 読み込み中は「--人」（数が出たときと同じ形にして、ずれないように）
-              "${(_grade == null && _goal == null) ? "全体" : [?_grade, ?_goal].join("・")}"
-              "の${isUserCountLoading ? "--" : userCount}人と比べます。\n"
-              "勉強しなかった人も、0時間として平均に入れます",
-              style: const TextStyle(
-                color: secondaryColor,
-                fontSize: 13,
-                height: 1.5,
-                fontWeight: FontWeight.w600,
-              ),
-            )
-          else
-            // 相手（濃い青の面。押すと選べる）
-            Material(
-              color: AppColors.primaryStrongDeep,
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: _pickPartner,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      if (partner != null)
-                        PartnerAvatar(
-                          icon: partner!.icon,
-                          radius: 21,
-                          backgroundColor: Colors.white,
-                        )
-                      else
-                        CircleAvatar(
-                          radius: 21,
-                          backgroundColor: Colors.white,
-                          child: AppIcon(
-                            AppIcons.userFocus,
-                            color: AppColors.primary,
-                            size: 24,
-                          ),
-                        ),
-                      const SizedBox(width: 12),
-                      Expanded(child: _buildPartnerInfo()),
-                    ],
+            if (_isAverage) ...[
+              // 学年・目標で絞り込む（例：高校2年の人だけの平均）
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilterButton(
+                    title: "学年・職種",
+                    options: ProfileOptions.grades,
+                    value: _grade,
+                    onChanged: (v) {
+                      setState(() => _grade = v);
+                      _loadUserCount();
+                    },
                   ),
-                ),
+                  FilterButton(
+                    title: "学習目標",
+                    options: ProfileOptions.goals,
+                    value: _goal,
+                    onChanged: (v) {
+                      setState(() => _goal = v);
+                      _loadUserCount();
+                    },
+                  ),
+                ],
               ),
-            ),
-
-          const SizedBox(height: 16),
-
-          // 比較するボタン
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: () {
-                // 特定のユーザーで、まだ相手を選んでいないときは、選ぶ画面を開くだけ
-                // （選んだあと、もう一度「比較する」を押すと比べる）
-                if (comparisonTarget == "特定のユーザー" && partner == null) {
-                  _pickPartner();
-                  return;
-                }
-
-                setState(() {
-                  comparedTarget = comparisonTarget;
-                  comparedPartner = comparisonTarget == "特定のユーザー"
-                      ? partner
-                      : null;
-                  _comparedGrade = _grade;
-                  _comparedGoal = _goal;
-                  isCompared = true;
-                });
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.primaryStrongDeep,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(26),
-                ),
+              const SizedBox(height: 12),
+              Text(
+                // 読み込み中は「--人」（数が出たときと同じ形にして、ずれないように）
+                "$whoの${count == null || count < 0 ? "--" : count}人の平均と"
+                "くらべます。\n勉強しなかった人も、0時間として平均に入れます",
+                style: TextStyle(color: p.secondary, fontSize: 13, height: 1.5),
               ),
-              child: const Text(
-                "比較する",
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // 特定のユーザー：選んだ相手（または「相手を選ぶ」）
-  // ============================================================
-
-  Widget _buildPartnerInfo() {
-    final selected = partner;
-
-    const small = TextStyle(
-      color: Colors.white,
-      fontSize: 12.5,
-      fontWeight: FontWeight.w600,
-    );
-
-    return Row(
-      children: [
-        Expanded(
-          child: selected == null
-              ? const Text("友達かユーザーIDから選べます", style: small)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      selected.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+            ] else
+              // 選んだ相手（押すと選びなおせる）。箱にせず、上下の細い線で区切る行
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _pickPartner,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border.symmetric(
+                        horizontal: BorderSide(
+                          color: HomeTone.line(context),
+                          width: 0.5,
+                        ),
                       ),
                     ),
-                    if (selected.userId.isNotEmpty)
-                      Text(
-                        selected.userId,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small,
-                      ),
-                  ],
-                ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          selected == null ? "相手を選ぶ" : "変える",
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const AppIcon(AppIcons.caretRight, color: Colors.white, size: 20),
-      ],
-    );
-  }
-
-  // ============================================================
-  // 切りかえボタン（青いカードの上なので、えらんでいるものを白にする）
-  // ============================================================
-
-  Widget _segmented({
-    required List<String> options,
-    required int selected,
-    required ValueChanged<int> onSelected,
-  }) {
-    return Container(
-      height: 36,
-      decoration: BoxDecoration(
-        color: AppColors.primaryStrongDeep,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: List.generate(options.length, (index) {
-          final isSelected = index == selected;
-
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onSelected(index),
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Text(
-                  options[index],
-                  style: TextStyle(
-                    color: isSelected
-                        ? AppColors.primaryStrongDeep
-                        : Colors.white,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        if (_partner != null)
+                          PartnerAvatar(icon: _partner!.icon, radius: 24)
+                        else
+                          // まだ選んでいないときは、線のアイコンだけ（うしろに丸はつけない）
+                          SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: AppIcon(
+                                AppIcons.userFocus,
+                                color: AppColors.primary,
+                                size: 28,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _partner?.name ?? "相手を選ぶ",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.text,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                _partner == null
+                                    ? "友達かユーザーIDから選べます"
+                                    : _partner!.userId,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.secondary,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          _partner == null ? "" : "変える",
+                          style: TextStyle(
+                            color: AppColors.primaryInk,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        AppIcon(AppIcons.caretRight, color: p.muted, size: 20),
+                      ],
+                    ),
                   ),
                 ),
               ),
+
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              // ホームの青いボタンと同じ形（高さ44・角丸10）
+              height: 44,
+              child: ElevatedButton(
+                onPressed: _canCompare
+                    ? () => Navigator.pop(
+                        context,
+                        CompareCondition(
+                          target: _isAverage ? "全体のユーザー" : "特定のユーザー",
+                          partner: _partner,
+                          grade: _grade,
+                          goal: _goal,
+                        ),
+                      )
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: HomeTone.fill(context),
+                  disabledForegroundColor: p.muted,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  "この相手でくらべる",
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
-          );
-        }),
+          ],
+        ),
       ),
     );
   }
 
-  // ============================================================
-  // カード
-  // ============================================================
+  // みんなの平均／1人を選ぶ の切りかえ
+  // （絞り込みのボタンと同じ：ふだんは灰色の面、えらんでいるものは青い面に白い字）
+  Widget _choice({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final p = context.pal;
 
-  Widget _card(Widget child) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.primaryStrong,
-        borderRadius: BorderRadius.circular(24),
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? AppColors.primary : HomeTone.fill(context),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AppIcon(icon, size: 20, color: selected ? Colors.white : color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? Colors.white : p.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      child: child,
     );
   }
 }

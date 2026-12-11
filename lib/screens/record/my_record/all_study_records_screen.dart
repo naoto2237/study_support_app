@@ -8,12 +8,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/time_spans.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
 import 'package:study_support_app/screens/record/my_record/study_record_row.dart';
-import 'package:study_support_app/theme/app_colors.dart';
 
 class AllStudyRecordsScreen extends StatefulWidget {
   final String userId;
@@ -75,6 +75,7 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
                 "date": doc.id,
                 "studyTime": (data["studyTime"] as num?)?.toInt() ?? 0,
                 "subjects": StudyRecordRow.subjectsOf(data),
+                "goalAchieved": StudyRecordRow.goalAchievedOf(data),
               };
             }).toList();
 
@@ -171,20 +172,25 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
   }
 
   Widget _buildScreen(List<Map<String, dynamic>> records) {
-    final backgroundColor = context.pal.card;
+    // 地はホームと同じ（DESIGN.md）
+    final backgroundColor = HomeTone.bg(context);
 
     final months = _groupByMonth(records);
 
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           "学習記録の一覧",
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: widget.cardColor,
+        backgroundColor: backgroundColor,
+        scrolledUnderElevation: 0,
         foregroundColor: widget.textColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -228,7 +234,7 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 0, 2, 24),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
       child: Column(
         children: [
           Row(
@@ -237,21 +243,24 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
                 "$year年$month月",
                 style: TextStyle(
                   color: widget.textColor,
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const Spacer(),
               Text(
                 "合計 ",
-                style: TextStyle(color: widget.secondaryColor, fontSize: 12),
+                style: TextStyle(color: widget.secondaryColor, fontSize: 13),
               ),
-              Text(
-                StudyRecordRow.formatStudyTime(totalSeconds),
-                style: TextStyle(
-                  color: AppColors.green,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+              // 数字は Roboto（ほかの画面と同じ部品）
+              Text.rich(
+                TextSpan(
+                  children: timeSpans(
+                    StudyRecordRow.formatStudyTime(totalSeconds),
+                    color: widget.textColor,
+                    numberSize: 15,
+                    unitSize: 12,
+                  ),
                 ),
               ),
             ],
@@ -270,6 +279,7 @@ class _AllStudyRecordsScreenState extends State<AllStudyRecordsScreen> {
               secondaryColor: widget.secondaryColor,
               showDivider: entry.key != records.length - 1,
               subjects: (record["subjects"] as Map<String, int>?) ?? const {},
+              goalAchieved: record["goalAchieved"] as bool?,
             );
           }),
         ],

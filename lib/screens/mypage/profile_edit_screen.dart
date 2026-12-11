@@ -17,6 +17,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/user_id.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -196,10 +197,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: context.pal.card,
-          title: const Text(
+          backgroundColor: HomeTone.bg(context),
+          title: Text(
             "名前を変更",
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: context.pal.text,
+            ),
           ),
           content: TextField(
             controller: _nameController,
@@ -263,10 +268,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            backgroundColor: context.pal.card,
-            title: const Text(
+            backgroundColor: HomeTone.bg(context),
+            title: Text(
               "ユーザーIDを変更",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: context.pal.text,
+              ),
             ),
             content: TextField(
               controller: _userIdController,
@@ -335,10 +344,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Future<void> _showIconOptions() async {
     final result = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
       isScrollControlled: false,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (context) {
         return SafeArea(
@@ -353,7 +362,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: context.pal.border,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
 
@@ -361,7 +370,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
                 const Text(
                   "アイコンを変更",
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
 
                 const SizedBox(height: 12),
@@ -584,11 +593,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       );
     }
 
-    // 初期アイコン：マイページと同じ、うすい青の丸に青い人のマーク
-    // （透ける色だと、暗い画面では紺色に見えてしまうので、透けない色で塗る）
+    // 初期アイコン：マイページと同じ、灰色の丸に人のマーク
     return CircleAvatar(
       radius: 48,
-      backgroundColor: AppColors.primarySoft,
+      backgroundColor: HomeTone.fill(context),
       child: NoPhotoMark(diameter: 96, semanticLabel: '写真なし'),
     );
   }
@@ -603,13 +611,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-        backgroundColor: context.pal.card,
+        backgroundColor: HomeTone.bg(context),
 
         appBar: AppBar(
-          // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
           titleSpacing: 0,
-          backgroundColor: context.pal.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
           elevation: 0,
 
           leading: IconButton(
@@ -619,38 +627,39 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
           title: Text(
             "プロフィールを編集",
+            // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 1.3),
             style: TextStyle(
               color: context.pal.text,
-              fontSize: 19,
+              fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
 
-          centerTitle: false,
-
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 14),
-              child: FilledButton(
-                onPressed: _isSaving ? null : _saveProfile,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: AppColors.primary.withValues(
-                    alpha: 0.5,
-                  ),
-                  disabledForegroundColor: Colors.white,
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: const StadiumBorder(),
+            FilledButton(
+              onPressed: _isSaving ? null : _saveProfile,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColors.primary.withValues(
+                  alpha: 0.5,
                 ),
-                child: Text(
-                  _isSaving ? "保存中…" : "保存",
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
+                disabledForegroundColor: Colors.white,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                ),
+              ),
+              child: Text(
+                _isSaving ? "保存中…" : "保存",
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
                 ),
               ),
             ),
@@ -674,11 +683,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               ],
 
               // ==========================================
-              // アイコン（マイページと同じ、青いカードの上に出す）
+              // アイコン（箱で囲まず、白い地にそのまま。押すと写真をえらべる）
               // ==========================================
               Material(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(24),
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: _showIconOptions,
@@ -695,9 +704,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                             horizontal: 16,
                             vertical: 8,
                           ),
+                          // ホームの灰色の小さなボタンと同じ
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
+                            color: HomeTone.fill(context),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -711,8 +721,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                               Text(
                                 "アイコンを変更",
                                 style: TextStyle(
-                                  color: AppColors.primaryDeep,
-                                  fontSize: 13.5,
+                                  color: context.pal.text,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -741,7 +751,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     vertical: 15,
                   ),
                   decoration: BoxDecoration(
-                    color: context.pal.field,
+                    color: HomeTone.fill(context),
                     borderRadius: BorderRadius.circular(appFieldRadius),
                   ),
                   child: Row(
@@ -781,7 +791,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     vertical: 15,
                   ),
                   decoration: BoxDecoration(
-                    color: context.pal.field,
+                    color: HomeTone.fill(context),
                     borderRadius: BorderRadius.circular(appFieldRadius),
                   ),
                   child: Row(
@@ -815,7 +825,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   padding: const EdgeInsets.only(left: 4),
                   child: Text(
                     _userIdError!,
-                    style: TextStyle(fontSize: 12.5, color: AppColors.red),
+                    style: TextStyle(fontSize: 13, color: AppColors.red),
                   ),
                 ),
               ],

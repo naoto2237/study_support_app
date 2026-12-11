@@ -1,14 +1,15 @@
 // ======================================================================
 // 【画面】マイページ（下のタブ「マイページ」）
 //
-// 主なクラス: MypageScreen / ProfileHeader（アイコン・名前などの青いカード）
+// 主なクラス: MypageScreen / ProfileHeader（アイコン・名前など。白い地にそのまま）
 // 開き方: main.dart の MainNavigationScreen／相手のプロフィール（user_profile_screen.dart）
 // ・targetUserId を渡すと、他の人のページとして表示する
-// ・青いカードの下は mypage_profile_section.dart、設定アイコンから設定画面へ
+// ・名前などの下は mypage_profile_section.dart、設定アイコンから設定画面へ
 // ======================================================================
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -81,7 +82,7 @@ class _MypageScreenState extends State<MypageScreen> {
       stream: _userStream,
       builder: (context, snapshot) {
         return Scaffold(
-          backgroundColor: context.pal.card,
+          backgroundColor: HomeTone.bg(context),
           appBar: _buildAppBar(snapshot.data?.data()),
           body: SafeArea(
             top: false,
@@ -142,7 +143,7 @@ class _MypageScreenState extends State<MypageScreen> {
                   ? ((data[AchievementCounter.field] as num?)?.toInt() ?? 0)
                   : null,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             MypageProfileSection(
               data: data,
               isMyPage: _isMyPage,
@@ -173,55 +174,48 @@ class _MypageScreenState extends State<MypageScreen> {
     final isTab = widget.targetUserId == null || widget.targetUserId!.isEmpty;
 
     return AppBar(
-      automaticallyImplyLeading: !isTab,
       titleSpacing: isTab ? null : 0,
-      centerTitle: false,
+      automaticallyImplyLeading: !isTab,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
       iconTheme: IconThemeData(color: context.pal.text),
       title: Text(
         isTab ? "マイページ" : "プロフィール",
+        // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
         style: TextStyle(
           color: context.pal.text,
-          fontSize: 19,
+          fontSize: 21,
           fontWeight: FontWeight.bold,
         ),
       ),
       actions: [
         // 相手のプロフィールでは設定アイコンを表示しない
         if (isTab)
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: IconButton(
-              tooltip: "設定",
-              icon: const AppIcon(AppIcons.gearSix, size: 25),
-              color: context.pal.text,
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const SettingsScreen(),
-                  ),
-                );
-              },
-            ),
+          IconButton(
+            tooltip: "設定",
+            icon: const AppIcon(AppIcons.gearSix, size: 25),
+            color: context.pal.text,
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+              );
+            },
           ),
 
         // 相手のプロフィールでは、報告・ブロックのメニュー
         if (!_isMyPage && data != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: IconButton(
-              tooltip: "報告・ブロック",
-              icon: const AppIcon(AppIcons.dotsThreeVertical),
-              color: context.pal.text,
-              onPressed: () => showReportBlockMenu(
-                context,
-                userId: _targetUserId,
-                userName: data["name"] ?? "名前未設定",
-              ),
+          IconButton(
+            tooltip: "報告・ブロック",
+            icon: const AppIcon(AppIcons.dotsThreeVertical),
+            color: context.pal.text,
+            onPressed: () => showReportBlockMenu(
+              context,
+              userId: _targetUserId,
+              userName: data["name"] ?? "名前未設定",
             ),
           ),
       ],
@@ -230,7 +224,10 @@ class _MypageScreenState extends State<MypageScreen> {
 }
 
 // ======================================================
-// 青いカード（アイコン・名前・一言コメント・友達などの数）
+// いちばん上（アイコン・名前・一言コメント・友達などの数）
+// ・ホームと同じく、箱にのせず白い地に直接のせる（2026-12-11。前の青いカードは ccaf160）
+// ・2026-12-12：並びは Instagram と同じ。大きさを変えて、まねしすぎないようにする
+//   （写真96・名前21の太字・数字20。名前の下にIDも出す）
 // ======================================================
 
 class ProfileHeader extends StatelessWidget {
@@ -247,7 +244,7 @@ class ProfileHeader extends StatelessWidget {
     this.savedAchievedDays,
   });
 
-  static const double _iconSize = 80;
+  static const double _iconSize = 96;
 
   @override
   Widget build(BuildContext context) {
@@ -257,34 +254,27 @@ class ProfileHeader extends StatelessWidget {
     final String comment = (data["comment"] ?? "").toString().trim();
 
     final noIcon = Container(
-      // ダークモードでも同じうすい青（ユーザーアイコンの色は変えない）
-      color: AppColors.primarySoft,
+      // 写真がないときは、ホームと同じ灰色の面
+      color: HomeTone.fill(context),
       // 外の丸の大きさに引っぱられず、指定の大きさで真ん中に描く
       alignment: Alignment.center,
       child: NoPhotoMark(diameter: _iconSize),
     );
 
-    return Container(
+    final p = context.pal;
+
+    // 並びは Instagram と同じ（左に写真、右に名前と数字、ひとことは下）。
+    // まねしすぎないよう、大きさを変える（写真・名前・数字を大きく、IDも出す）
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(24),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              // アイコンのまわりの縁は、明るい画面でも暗い画面でも白
-              Container(
+              SizedBox(
                 width: _iconSize,
                 height: _iconSize,
-                padding: const EdgeInsets.all(3),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
                 child: ClipOval(
                   child: icon.isEmpty
                       ? noIcon
@@ -302,11 +292,11 @@ class ProfileHeader extends StatelessWidget {
                   children: [
                     Text(
                       name,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 21,
                         height: 1.25,
                         fontWeight: FontWeight.bold,
                       ),
@@ -316,37 +306,28 @@ class ProfileHeader extends StatelessWidget {
                         id,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style: TextStyle(color: p.secondary, fontSize: 13),
                       ),
+                    // 友達・応援・目標達成（数字の下に名前）
+                    const SizedBox(height: 10),
+                    ProfileStatsSection(
+                      userId: userId,
+                      savedAchievedDays: savedAchievedDays,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
 
+          // ひとことは、写真の下
           if (comment.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Text(
               comment,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                height: 1.5,
-                fontWeight: FontWeight.w500,
-              ),
+              style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
             ),
           ],
-
-          const SizedBox(height: 18),
-
-          ProfileStatsSection(
-            userId: userId,
-            savedAchievedDays: savedAchievedDays,
-          ),
         ],
       ),
     );

@@ -2,25 +2,31 @@
 // 【タブ】学習記録の「自分の記録」タブ
 //
 // 主なクラス: MyRecordScreen
-// ・青いカード：週・月・年の切りかえ、前後の期間への移動、合計、今日、1日の平均、目標達成日数
-// ・その下にグラフ（study_time_chart_section.dart）を表示
+// ・案1「教科で積む」（2026-12-11 に決定。前の青いカードの形は、コミット ccaf160 にある）
+// ・上：週・月・年の切りかえ、前後の期間への移動、合計、前の期間との差
+// ・その下にグラフ（study_time_chart_section.dart。棒は1色。押すと、教科ごとの時間も出す）と、教科の一覧
 // ・使うデータ: users, studyRecords
 // ・旧ファイル名: record_myrecord_screen.dart
 // ======================================================================
 
+import 'dart:async';
+
 import 'package:study_support_app/screens/record/my_record/study_time_chart_section.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/time_spans.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/main.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/services/achievement_counter.dart';
 import 'package:study_support_app/screens/record/my_record/subject_time_section.dart';
+import 'package:study_support_app/screens/record/my_record/subject_shades.dart';
+import 'package:study_support_app/screens/record/my_record/study_record_row.dart';
 
 class MyRecordScreen extends StatefulWidget {
   final String userId;
@@ -76,7 +82,9 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
     super.initState();
 
     _checkDateChange();
-    loadPeriodStudyTime();
+    _watchToday();
+    // 目標を読んでから、期間の記録を読む（グラフに、日ごとの目標を出すため）
+    _loadWeekdayGoals().whenComplete(loadPeriodStudyTime);
 
     // 日付が変わったら（ホーム画面が知らせる）、集計を読み直す
     currentDay.addListener(_onDayChanged);
@@ -85,6 +93,7 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
   @override
   void dispose() {
     currentDay.removeListener(_onDayChanged);
+    _todaySub?.cancel();
     super.dispose();
   }
 
@@ -109,6 +118,7 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
 
     if (!mounted) return;
 
+    _watchToday();
     loadPeriodStudyTime();
   }
 
@@ -175,7 +185,7 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
   // 週 / 月 / 年
   // ==============================================================
 
-  // 青いカードとグラフで、同じ期間を見せる（0: 週／1: 月／2: 年）
+  // 上のまとめとグラフで、同じ期間を見せる（0: 週／1: 月／2: 年）
   int selectedPeriod = 0;
 
   // 表示している週・月・年
@@ -218,6 +228,22 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
 
   // 表示している期間の、日ごとの学習時間（秒）
   final Map<String, int> studyRecords = {};
+
+  // 表示している期間の、日ごとの教科の時間（秒。保存ずみの分。「指定なし」はふくまない）
+  final Map<String, Map<String, int>> studySubjects = {};
+
+  // 表示している期間の、日ごとの目標（秒。その日に保存された目標。なければ今の曜日の目標）
+  final Map<String, int> dayGoals = {};
+
+  // 今日の教科の時間（タイマーを止めて保存されたら、すぐ変わる）
+  Map<String, int> _todaySubjects = {};
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _todaySub;
+
+  // 曜日ごとの目標（分。月〜日）
+  List<int> _weekdayGoals = List.filled(7, 0);
+
+  // 1つ前の期間の、同じところまでの合計（「先週より」に使う。読めないときは null）
+  int? previousSeconds;
 
   // 表示している期間の、目標を達成した日数
   int achievedDays = 0;
@@ -379,31 +405,6 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
     return !today.isBefore(start) && !today.isAfter(end);
   }
 
-  // 目標を達成した日数（今日も、達成したらすぐに数える）
-  int get _achievedDays {
-    final goalSeconds = (dailyTargetHours.value * 3600).round();
-    final today =
-        _includesToday &&
-        goalSeconds > 0 &&
-        todayStudySeconds.value >= goalSeconds;
-
-    return achievedDays + (today ? 1 : 0);
-  }
-
-  // 1日の平均（期間のうち、今日までの日数で割る）
-  int get _averageSeconds {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final (start, end) = _periodRange;
-
-    if (today.isBefore(start)) return 0;
-
-    final last = today.isBefore(end) ? today : end;
-    final days = last.difference(start).inDays + 1;
-
-    return _periodSeconds ~/ days;
-  }
-
   // 表示している期間の、学習時間と目標を達成した日数を読みこむ
   Future<void> loadPeriodStudyTime() async {
     final load = ++_loadCount;
@@ -452,14 +453,23 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
 
     setState(() {
       studyRecords.clear();
+      studySubjects.clear();
+      dayGoals.clear();
       achievedDays = 0;
 
       for (var i = 0; i < dates.length; i++) {
         final date = dates[i];
         final data = docs[i].data();
 
-        studyRecords["${date.year}/${date.month}/${date.day}"] =
-            (data?["studyTime"] as num?)?.toInt() ?? 0;
+        final key = "${date.year}/${date.month}/${date.day}";
+        studyRecords[key] = (data?["studyTime"] as num?)?.toInt() ?? 0;
+
+        final subjects = StudyRecordRow.subjectsOf(data)
+          ..remove(SubjectShades.unassigned);
+        if (subjects.isNotEmpty) studySubjects[key] = subjects;
+
+        final savedGoal = (data?["goalMinutes"] as num?)?.toInt();
+        dayGoals[key] = (savedGoal ?? _weekdayGoals[date.weekday - 1]) * 60;
 
         // 保存ずみの達成結果だけを数える
         // （今日の分は、今の学習時間からその場で数える。_achievedDays）
@@ -468,6 +478,156 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
 
       isLoadingPeriod = false;
     });
+
+    _loadPrevious(load);
+  }
+
+  // 1つ前の期間の合計を読む（今日をふくむ期間なら、前の期間の「同じ日まで」）
+  Future<void> _loadPrevious(int load) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    final (start, end) = _previousRange;
+
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection("users")
+          .doc(uid)
+          .collection("studyRecords")
+          .where(FieldPath.documentId, isGreaterThanOrEqualTo: _dateId(start))
+          .where(FieldPath.documentId, isLessThanOrEqualTo: _dateId(end))
+          .get();
+
+      var total = 0;
+      for (final doc in snapshot.docs) {
+        total += (doc.data()["studyTime"] as num?)?.toInt() ?? 0;
+      }
+
+      if (!mounted || load != _loadCount) return;
+      setState(() => previousSeconds = total);
+    } catch (e) {
+      // 読めないときは、差を出さないだけ
+      debugPrint('前の期間の学習時間を読めませんでした: $e');
+    }
+  }
+
+  // 1つ前の期間（今日をふくむ期間なら、前の期間の、今日にあたる日まで）
+  (DateTime, DateTime) get _previousRange {
+    final (start, _) = _periodRange;
+
+    final DateTime prevStart;
+    if (selectedPeriod == 0) {
+      prevStart = DateTime(start.year, start.month, start.day - 7);
+    } else if (selectedPeriod == 1) {
+      prevStart = DateTime(start.year, start.month - 1, 1);
+    } else {
+      prevStart = DateTime(start.year - 1, 1, 1);
+    }
+
+    if (!_includesToday) {
+      return (prevStart, DateTime(start.year, start.month, start.day - 1));
+    }
+
+    final now = DateTime.now();
+    if (selectedPeriod == 0) {
+      return (prevStart, DateTime(now.year, now.month, now.day - 7));
+    }
+    if (selectedPeriod == 1) {
+      // 前の月に同じ日がないとき（3月31日 → 2月）は、前の月の最後の日
+      final last = DateTime(now.year, now.month, 0).day;
+      return (
+        prevStart,
+        DateTime(now.year, now.month - 1, now.day > last ? last : now.day),
+      );
+    }
+    return (prevStart, DateTime(now.year - 1, now.month, now.day));
+  }
+
+  // 曜日ごとの目標（分）を読む
+  Future<void> _loadWeekdayGoals() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+      final goaltime = doc.data()?['goaltime'];
+      if (goaltime is! Map) return;
+
+      const keys = [
+        'monday',
+        'tuesday',
+        'wednesday',
+        'thursday',
+        'friday',
+        'saturday',
+        'sunday',
+      ];
+      _weekdayGoals = [
+        for (final k in keys) (goaltime[k] as num?)?.toInt() ?? 0,
+      ];
+    } catch (e) {
+      debugPrint('目標を読めませんでした: $e');
+    }
+  }
+
+  // 今日の記録を見ておく（タイマーを止めて教科の時間が保存されたら、すぐ出す）
+  void _watchToday() {
+    _todaySub?.cancel();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    _todaySub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('studyRecords')
+        .doc(_dateId(DateTime.now()))
+        .snapshots()
+        .listen((doc) {
+          if (!mounted) return;
+          setState(() {
+            _todaySubjects = StudyRecordRow.subjectsOf(doc.data())
+              ..remove(SubjectShades.unassigned);
+          });
+        }, onError: (Object e) => debugPrint('今日の記録を読めませんでした: $e'));
+  }
+
+  // 日ごとの教科の時間（秒）。「指定なし」もふくめ、合計とそろえる
+  // ・今日は、タイマーの今の値を使う（まだ保存されていない分は「指定なし」）
+  // ・教科をえらばずに計った日は、ぜんぶ「指定なし」
+  Map<String, Map<String, int>> get _dayParts {
+    final now = DateTime.now();
+    final todayKey = "${now.year}/${now.month}/${now.day}";
+
+    final result = <String, Map<String, int>>{};
+    final keys = {...studyRecords.keys, if (_includesToday) todayKey};
+
+    for (final key in keys) {
+      final isToday = key == todayKey;
+      final total = isToday
+          ? todayStudySeconds.value
+          : (studyRecords[key] ?? 0);
+      if (total <= 0) continue;
+
+      final parts = Map<String, int>.of(
+        isToday ? _todaySubjects : (studySubjects[key] ?? const {}),
+      );
+      final assigned = parts.values.fold<int>(0, (a, b) => a + b);
+      if (total > assigned) parts[SubjectShades.unassigned] = total - assigned;
+      result[key] = parts;
+    }
+    return result;
+  }
+
+  // 期間の、教科ごとの合計（秒）
+  Map<String, int> _subjectTotals(Map<String, Map<String, int>> parts) {
+    final totals = <String, int>{};
+    for (final day in parts.values) {
+      day.forEach((name, s) => totals[name] = (totals[name] ?? 0) + s);
+    }
+    return totals;
   }
 
   // 週・月・年を切りかえる
@@ -477,6 +637,7 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
     setState(() {
       selectedPeriod = period;
       isLoadingPeriod = true;
+      previousSeconds = null;
     });
 
     loadPeriodStudyTime();
@@ -498,6 +659,7 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
         selectedYear += step;
       }
       isLoadingPeriod = true;
+      previousSeconds = null;
     });
 
     loadPeriodStudyTime();
@@ -517,28 +679,33 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // 地はホームと同じ（DESIGN.md）
+    final backgroundColor = HomeTone.bg(context);
 
-    final backgroundColor = context.pal.card;
+    final cardColor = backgroundColor;
 
-    final cardColor = context.pal.card;
+    final textColor = context.pal.text;
 
-    final textColor = isDark ? Colors.white : Colors.black87;
-
-    final secondaryColor = isDark ? Colors.white70 : Colors.black54;
+    final secondaryColor = context.pal.secondary;
 
     return ValueListenableBuilder<int>(
       valueListenable: todayStudySeconds,
       builder: (context, seconds, child) {
+        final parts = _dayParts;
+        final totals = _subjectTotals(parts);
+
         return Container(
           color: backgroundColor,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(17, 4, 17, 24),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildSummaryCard(),
+                _buildSummary(),
 
-                const SizedBox(height: 8),
+                // まとまりの間は、細い線で分ける（ホームと同じ）
+                const SizedBox(height: 16),
+                const HairDivider(),
 
                 StudyTimeChartSection(
                   cardColor: cardColor,
@@ -551,11 +718,15 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
                   studyRecords: studyRecords,
                   currentStudyHours: currentStudyHours,
                   userId: widget.userId,
-                  belowChart: SubjectTimeSection(
-                    userId: widget.userId,
-                    startId: _dateId(_periodRange.$1),
-                    endId: _dateId(_periodRange.$2),
-                  ),
+                  dayParts: parts,
+                  dayGoals: _goalsWithToday,
+                  // 教科の記録がない期間は、一覧も区切り線も出さない
+                  belowChart: totals.isEmpty
+                      ? null
+                      : SubjectTimeList(
+                          totals: totals,
+                          periodSeconds: _periodSeconds,
+                        ),
                 ),
               ],
             ),
@@ -565,44 +736,130 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
     );
   }
 
-  // ==============================================================
-  // 学習時間のサマリー
-  // ==============================================================
-  // サマリーの「週・月・年」の切りかえ
-  // （青いカードの上にのせるので、えらんでいるものを白にする）
-  Widget _buildSummaryPeriodSelector() {
-    Widget button(String title, int index) {
-      final selected = selectedPeriod == index;
+  // 日ごとの目標（秒）。今日は、ホームで決まっている今の目標
+  Map<String, int> get _goalsWithToday {
+    final now = DateTime.now();
+    return {
+      ...dayGoals,
+      if (_includesToday)
+        "${now.year}/${now.month}/${now.day}": (dailyTargetHours.value * 3600)
+            .round(),
+    };
+  }
 
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => _changePeriod(index),
-          child: Container(
-            margin: const EdgeInsets.all(2),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              title,
+  // ==============================================================
+  // いちばん上：期間の切りかえ、合計（教科の色の帯は、なくした。2026-12-11）
+  // （案1「教科で積む」。2026-12-11 に決定）
+  // ==============================================================
+  Widget _buildSummary() {
+    final p = context.pal;
+    final unit = ["週", "月", "年"][selectedPeriod];
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: todayStudyLoaded,
+      builder: (context, todayLoaded, child) {
+        final loaded = todayLoaded && !isLoadingPeriod;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [_periodTabs(), const Spacer(), _mover()]),
+            const SizedBox(height: 10),
+            Text(
+              "${_includesToday ? "今" : "この"}$unitの合計",
               style: TextStyle(
-                color: selected ? AppColors.primaryStrongDeep : Colors.white,
-                fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+                color: p.secondary,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 10,
+              children: [
+                // 読みこみが終わるまでは、数字の代わりに「--」を出す
+                Text.rich(
+                  TextSpan(
+                    // 数字は Roboto（みんなで使う部品）。読みこみ中の「--」も同じ大きさ
+                    children: timeSpans(
+                      loaded ? formatPeriodStudyTime(_periodSeconds) : "--",
+                      numberSize: 46,
+                      unitSize: 17,
+                      color: p.text,
+                      emptyColor: p.muted,
+                      emptySize: 46,
+                    ),
+                  ),
+                ),
+                if (loaded && previousSeconds != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: _difference(),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // 週・月・年（えらんでいるものに、ホームのタブと同じ濃い細い下線）
+  Widget _periodTabs() {
+    final p = context.pal;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, title) in ["週", "月", "年"].indexed)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _changePeriod(i),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(i == 0 ? 0 : 11, 10, 11, 6),
+              child: Column(
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: selectedPeriod == i ? p.text : p.muted,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: 16,
+                    height: 1.5,
+                    color: selectedPeriod == i ? p.text : Colors.transparent,
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      );
-    }
+      ],
+    );
+  }
 
-    return Container(
-      height: 33,
-      decoration: BoxDecoration(
-        color: AppColors.primaryStrongDeep,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(children: [button("週", 0), button("月", 1), button("年", 2)]),
+  // 前・次の期間へ（まん中に、表示している期間）
+  Widget _mover() {
+    final unit = ["週", "月", "年"][selectedPeriod];
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _moveButton(AppIcons.caretLeft, "前の$unit", -1),
+        Text(
+          _periodDate,
+          style: TextStyle(
+            color: context.pal.text,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        _moveButton(AppIcons.caretRight, "次の$unit", 1),
+      ],
     );
   }
 
@@ -614,174 +871,59 @@ class _MyRecordScreenState extends State<MyRecordScreen> {
 
     final (start, end) = _periodRange;
 
-    return "${formatDate(start)} - ${formatDate(end)}";
+    return "${formatDate(start)} 〜 ${formatDate(end)}";
   }
 
   // 前後の期間へ移る矢印
   Widget _moveButton(IconData icon, String tooltip, int step) {
     return IconButton(
       tooltip: tooltip,
-      icon: AppIcon(icon),
-      color: Colors.white,
-      disabledColor: Colors.white.withValues(alpha: 0.35),
+      visualDensity: VisualDensity.compact,
+      icon: AppIcon(icon, size: 18),
+      color: context.pal.secondary,
+      disabledColor: context.pal.muted.withValues(alpha: 0.5),
       // 記録のない、先の週・月・年へは進めない
       onPressed: step > 0 && _includesToday ? null : () => _movePeriod(step),
     );
   }
 
-  Widget _buildSummaryCard() {
-    final unit = ["週", "月", "年"][selectedPeriod];
-    final periodTitle = "${_includesToday ? "今" : "この"}$unitの学習時間";
+  // 前の期間とくらべた差（今の期間なら、前の期間の同じ日までとくらべる）
+  Widget _difference() {
+    final p = context.pal;
+    final name = ["先週", "先月", "去年"][selectedPeriod];
+    final label = _includesToday ? "$nameの今ごろより" : "$nameより";
+    final diff = _periodSeconds - previousSeconds!;
 
-    const labelStyle = TextStyle(
-      color: Colors.white,
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-    );
+    final (IconData? icon, String text, Color color) = diff >= 60
+        ? (AppIcons.trendUp, "$label ${_shortTime(diff)}多い", AppColors.green)
+        : diff <= -60
+        ? (AppIcons.trendDown, "$label ${_shortTime(-diff)}少ない", p.secondary)
+        : (null, "$nameと同じくらい", p.secondary);
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        // 白い小さな文字が読みやすいよう、メインの色より少し濃い面にする
-        color: AppColors.primaryStrong,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-        child: ValueListenableBuilder<bool>(
-          valueListenable: todayStudyLoaded,
-          builder: (context, todayLoaded, child) {
-            final loaded = todayLoaded && !isLoadingPeriod;
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildSummaryPeriodSelector(),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    _moveButton(AppIcons.caretLeft, "前の$unit", -1),
-                    Expanded(
-                      child: Text(
-                        _periodDate,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    _moveButton(AppIcons.caretRight, "次の$unit", 1),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(periodTitle, style: labelStyle),
-                // 読みこみが終わるまでは、数字の代わりに「--」を出す
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text.rich(
-                    TextSpan(
-                      children: _buildTimeSpans(
-                        loaded ? formatPeriodStudyTime(_periodSeconds) : "--",
-                        numberSize: 50,
-                        unitSize: 18,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _summaryItem(
-                        "今日",
-                        todayLoaded
-                            ? formatStudyTime(todayStudySeconds.value)
-                            : "--",
-                        labelStyle,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _summaryItem(
-                        "1日の平均",
-                        loaded ? formatPeriodStudyTime(_averageSeconds) : "--",
-                        labelStyle,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _summaryItem(
-                        "目標達成",
-                        isLoadingPeriod ? "--" : "$_achievedDays日",
-                        labelStyle,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _summaryItem(String title, String value, TextStyle labelStyle) {
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: labelStyle),
-          Text.rich(
-            TextSpan(
-              children: _buildTimeSpans(value, numberSize: 22, unitSize: 13),
-            ),
-          ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          AppIcon(icon, size: 16, color: color),
+          const SizedBox(width: 3),
         ],
-      ),
-    );
-  }
-
-  // ==============================================================
-  // 数字は大きく（Outfit）、単位は小さく。色は青いカードの上なので白
-  // ==============================================================
-
-  List<TextSpan> _buildTimeSpans(
-    String value, {
-    required double numberSize,
-    required double unitSize,
-  }) {
-    TextSpan number(String text) => TextSpan(
-      text: text,
-      style: GoogleFonts.outfit(
-        color: Colors.white,
-        fontSize: numberSize,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-
-    final matches = RegExp(r'(\d+(?:\.\d+)?)(時間|分|秒|日)').allMatches(value);
-
-    // 読みこみ中の「--」
-    if (matches.isEmpty) return [number(value)];
-
-    return [
-      for (final match in matches) ...[
-        number(match.group(1)!),
-        TextSpan(
-          text: match.group(2),
+        Text(
+          text,
           style: TextStyle(
-            color: Colors.white,
-            fontSize: unitSize,
+            color: color,
+            fontSize: 13,
             fontWeight: FontWeight.bold,
           ),
         ),
       ],
-    ];
+    );
+  }
+
+  // 「1時間30分」「45分」（秒は出さない）
+  String _shortTime(int seconds) {
+    final h = seconds ~/ 3600;
+    final m = (seconds % 3600) ~/ 60;
+    if (h == 0) return "$m分";
+    return m == 0 ? "$h時間" : "$h時間$m分";
   }
 }

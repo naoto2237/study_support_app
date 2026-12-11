@@ -11,6 +11,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -140,10 +141,13 @@ class CustomFieldsEditor extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             style: TextButton.styleFrom(
-              backgroundColor: p.primarySoft,
-              foregroundColor: p.primaryText,
-              minimumSize: const Size.fromHeight(46),
-              shape: const StadiumBorder(),
+              // ホームの「リセット」と同じ灰色のボタン
+              backgroundColor: HomeTone.fill(context),
+              foregroundColor: p.text,
+              minimumSize: const Size.fromHeight(44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ),
       ],

@@ -16,6 +16,7 @@ import 'package:study_support_app/main.dart' show MainNavigationScreen;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/user_id.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -174,11 +175,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       // 左上の「←」で、はじめの画面（ゲストか Google か）に戻れる
       appBar: Navigator.of(context).canPop()
           ? AppBar(
-              backgroundColor: p.card,
+              backgroundColor: HomeTone.bg(context),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               leading: IconButton(
@@ -264,7 +265,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Text(
           "プロフィールを入力",
           style: TextStyle(
-            fontSize: 26,
+            fontSize: 22,
             fontWeight: FontWeight.bold,
             color: p.text,
           ),
@@ -282,12 +283,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _buildLinkedNote(AppPalette p) {
     final email = GoogleAccount.email;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        color: p.field,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    // 灰色の箱には入れず、白い面にそのまま出す
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
           AppIcon(AppIcons.checkCircleFill, color: AppColors.green, size: 24),
@@ -300,7 +298,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   "Google と連携しました",
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                     color: p.text,
                   ),
                 ),
@@ -309,7 +307,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: p.secondary),
+                    style: TextStyle(fontSize: 13, color: p.secondary),
                   ),
               ],
             ),
@@ -449,16 +447,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // 保存してはじめる
   Widget _buildSaveButton() {
     return SizedBox(
-      height: 52,
+      // はじめの画面・使い方の説明と同じ（高さ48・15 w600）
+      height: 48,
       child: ElevatedButton(
         onPressed: _isSaving ? null : save,
         style: ElevatedButton.styleFrom(
           backgroundColor: _blue,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: _blue,
+          disabledBackgroundColor: _blue.withValues(alpha: 0.6),
           disabledForegroundColor: Colors.white,
           elevation: 0,
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
         child: _isSaving
             ? const SizedBox(
@@ -471,7 +472,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               )
             : const Text(
                 "保存してはじめる",
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
       ),
     );

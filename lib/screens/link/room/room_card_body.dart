@@ -4,16 +4,20 @@
 // 主なクラス: RoomCardBody
 // 使う場所: create_tab/room_card.dart（自分のルーム）
 //          search_tab/public_room_card.dart（公開ルーム）
-// ・左：オーナーのアイコン（丸）。オーナーが分からないときは、うすい青の四角にのせたアイコン
+// ・左：オーナーのアイコン（丸。写真がない人は、ほかの所と同じ人のマーク）
+//   オーナーが分からないときだけ、灰色の丸にのせたルームのアイコン
 // ・まん中：ルーム名、説明（あれば2行まで）、オーナーの名前とID、「公開・〇人」
 // ・右：それぞれのカードが渡すもの（メニューや「参加」ボタン）
-// ・白いカード（枠つき・角丸16）。ほかの画面のカードと同じ形
+// ・箱にはのせず、白い地にそのまま。下に細い線（ホームと同じ。DESIGN.md）
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/screens/record/comparison/compare_user_picker.dart'
+    show PartnerAvatar;
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/link/room/room_tags.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -71,6 +75,42 @@ class _RoomCardBodyState extends State<RoomCardBody> {
         colors.length];
   }
 
+  // 左の丸：オーナーのアイコン。オーナーが分からないときは、ルームのアイコン
+  Widget _buildIcon() {
+    final roomMark = Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: HomeTone.fill(context),
+        shape: BoxShape.circle,
+      ),
+      child: AppIcon(AppIcons.usersThree, color: _tileColor, size: 28),
+    );
+    if (_owner == null) return roomMark;
+
+    return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      future: _owner,
+      builder: (context, snapshot) {
+        // 読みこむまでは、灰色の丸だけ（あとで写真に変わってもちらつかない）
+        if (!snapshot.hasData && !snapshot.hasError) {
+          return Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: HomeTone.fill(context),
+              shape: BoxShape.circle,
+            ),
+          );
+        }
+        if (snapshot.hasError || !snapshot.data!.exists) return roomMark;
+        return PartnerAvatar(
+          icon: (snapshot.data!.data()?['icon'] ?? '').toString(),
+          radius: 28,
+        );
+      },
+    );
+  }
+
   Widget _buildOwner() {
     final p = context.pal;
 
@@ -102,7 +142,7 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                   userId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: p.muted, fontSize: 11.5),
+                  style: TextStyle(color: p.muted, fontSize: 12),
                 ),
               ),
             ],
@@ -117,31 +157,23 @@ class _RoomCardBodyState extends State<RoomCardBody> {
     final p = context.pal;
     final description = widget.description.trim();
 
+    // 箱で囲まず、白い地にそのまま。下に細い線（ホームと同じ）
     return Material(
-      color: p.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      clipBehavior: Clip.antiAlias,
+      color: Colors.transparent,
       child: InkWell(
         onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ---------------- アイコン（ルームごとに色を変えた四角） ----------------
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: _tileColor.withValues(alpha: p.isDark ? 0.2 : 0.13),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: AppIcon(
-                  AppIcons.usersThree,
-                  color: _tileColor,
-                  size: 26,
-                ),
-              ),
+              // ---------------- アイコン（オーナーのアイコン） ----------------
+              _buildIcon(),
 
               const SizedBox(width: 12),
 
@@ -156,8 +188,8 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: p.text,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
 
@@ -169,7 +201,7 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: p.secondary,
-                          fontSize: 12.5,
+                          fontSize: 14,
                           height: 1.4,
                         ),
                       ),
@@ -199,20 +231,30 @@ class _RoomCardBodyState extends State<RoomCardBody> {
                           children: [
                             AppIcon(
                               widget.isPublic ? AppIcons.globe : AppIcons.lock,
-                              size: 14,
-                              color: p.muted,
+                              size: 15,
+                              color: p.secondary,
                             ),
                             const SizedBox(width: 3),
                             Text(
                               widget.isPublic ? "公開" : "非公開",
-                              style: TextStyle(color: p.muted, fontSize: 12),
+                              style: TextStyle(
+                                color: p.secondary,
+                                fontSize: 13,
+                              ),
                             ),
                             const SizedBox(width: 12),
-                            AppIcon(AppIcons.user, size: 15, color: p.muted),
+                            AppIcon(
+                              AppIcons.user,
+                              size: 15,
+                              color: p.secondary,
+                            ),
                             const SizedBox(width: 3),
                             Text(
                               count == null ? "-人" : "$count人",
-                              style: TextStyle(color: p.muted, fontSize: 12),
+                              style: TextStyle(
+                                color: p.secondary,
+                                fontSize: 13,
+                              ),
                             ),
                           ],
                         );

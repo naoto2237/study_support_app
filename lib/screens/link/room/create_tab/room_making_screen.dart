@@ -12,6 +12,7 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
@@ -180,27 +181,27 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
   }) {
     final selected = _selectedVisibility == value;
 
+    // 箱にせず、Instagram の設定の行のように、下の細い線で区切る。右に丸のしるし
     return Material(
-      color: selected ? context.pal.primarySoft : context.pal.field,
-      borderRadius: BorderRadius.circular(24),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
         onTap: () {
           setState(() {
             _selectedVisibility = value;
           });
         },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 14),
           child: Row(
             children: [
               SizedBox(
                 width: 28,
-                child: AppIcon(
-                  icon,
-                  size: 24,
-                  color: selected ? _blue : subtitleColor,
-                ),
+                child: AppIcon(icon, size: 24, color: textColor),
               ),
 
               const SizedBox(width: 12),
@@ -212,15 +213,15 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                         color: textColor,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: TextStyle(fontSize: 12.5, color: subtitleColor),
+                      style: TextStyle(fontSize: 14, color: subtitleColor),
                     ),
                   ],
                 ),
@@ -257,17 +258,16 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = HomeTone.bg(context);
 
-    final bgColor = context.pal.card;
-
-    final cardColor = context.pal.card;
+    final cardColor = HomeTone.bg(context);
 
     final textColor = context.pal.text;
 
     final subtitleColor = context.pal.secondary;
 
-    final borderColor = isDark ? Colors.grey.shade800 : AppColors.border;
+    // 選んでいないときの丸のしるしの線（StoryRing のえらんでいない輪と同じ）
+    final borderColor = HomeTone.ringOff(context);
 
     final canCreate = _titleController.text.trim().isNotEmpty && !_isCreating;
 
@@ -280,18 +280,22 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
         backgroundColor: bgColor,
 
         appBar: AppBar(
+          titleSpacing: 0,
           backgroundColor: cardColor,
           foregroundColor: textColor,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
           scrolledUnderElevation: 0,
-          titleSpacing: 0,
 
           title: Text(
             "ルームを作る",
+            // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 1.3),
 
             style: TextStyle(
-              fontSize: 19,
+              fontSize: 21,
               fontWeight: FontWeight.bold,
               color: textColor,
             ),
@@ -384,7 +388,7 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                       borderColor: borderColor,
                     ),
 
-                    const SizedBox(height: 10),
+                    const SizedBox.shrink(),
 
                     _buildVisibilityOption(
                       value: 1,
@@ -423,7 +427,7 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                       ),
                     SizedBox(
                       width: double.infinity,
-                      height: 50,
+                      height: 44,
 
                       child: ElevatedButton(
                         onPressed: canCreate ? _createRoom : null,
@@ -433,15 +437,13 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                           foregroundColor: Colors.white,
                           disabledBackgroundColor: _isCreating
                               ? _blue
-                              : (isDark
-                                    ? Colors.grey.shade800
-                                    : AppColors.border),
-                          disabledForegroundColor: isDark
-                              ? Colors.white38
-                              : Colors.black38,
+                              : HomeTone.fill(context),
+                          // 押せないときは、灰色の面にうすい字（読める濃さ）
+                          disabledForegroundColor: context.pal.muted,
                           elevation: 0,
-                          // 両端が丸いボタン
-                          shape: const StadiumBorder(),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
 
                         child: _isCreating
@@ -458,8 +460,8 @@ class _RoomMakingScreenState extends State<RoomMakingScreen> {
                                 "ルームを作成する",
 
                                 style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                       ),

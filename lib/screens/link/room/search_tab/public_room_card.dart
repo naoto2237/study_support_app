@@ -10,10 +10,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
 import 'package:study_support_app/screens/link/room/room_card_body.dart';
 import 'package:study_support_app/theme/app_colors.dart';
-import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
 
 // =============================================================
@@ -146,11 +146,11 @@ class PublicRoomCard extends StatelessWidget {
       ownerId: ownerId,
       onTap: () => _confirmAndJoin(context),
 
-      // 右の「参加」ボタン（青い丸みのあるボタン）
+      // 右の「参加」ボタン（Instagram の「フォロー」と同じ、高さ32・角丸8）
       trailing: Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: EdgeInsets.zero,
         child: SizedBox(
-          height: 34,
+          height: 32,
           child: ElevatedButton(
             onPressed: () => _confirmAndJoin(context),
             style: ElevatedButton.styleFrom(
@@ -159,12 +159,12 @@ class PublicRoomCard extends StatelessWidget {
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(17),
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
             child: const Text(
               "参加",
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -174,47 +174,12 @@ class PublicRoomCard extends StatelessWidget {
 
   // 確かめてから参加する
   Future<void> _confirmAndJoin(BuildContext context) async {
-    final p = context.pal;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: p.card,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: Text(
-            "ルームに入る",
-            style: TextStyle(
-              color: p.text,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            "「$title」に入りますか？",
-            style: TextStyle(color: p.text, fontSize: 14),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text("キャンセル", style: TextStyle(color: p.secondary)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(
-                "入る",
-                style: TextStyle(
-                  color: AppColors.primaryInk,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    // ほかの画面と同じ確かめの画面（showConfirmDialog）
+    final result = await showConfirmDialog(
+      context,
+      title: "ルームに入る",
+      message: "「$title」に入りますか？",
+      okText: "入る",
     );
 
     if (result == true && context.mounted) {

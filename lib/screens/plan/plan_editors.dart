@@ -7,6 +7,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/screens/plan/plan_widgets.dart';
 import 'package:study_support_app/services/study_plan.dart';
@@ -45,13 +46,13 @@ class _DayButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     return Material(
-      color: p.field,
+      color: HomeTone.fill(context),
       borderRadius: BorderRadius.circular(appFieldRadius),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(appFieldRadius),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           child: Row(
             children: [
               AppIcon(
@@ -63,7 +64,7 @@ class _DayButton extends StatelessWidget {
               Expanded(
                 child: Text(
                   StudyPlan.longLabel(day),
-                  style: TextStyle(fontSize: 15, color: p.text),
+                  style: TextStyle(fontSize: 14, color: p.text),
                 ),
               ),
               AppIcon(AppIcons.caretDown, size: 18, color: p.secondary),
@@ -78,27 +79,43 @@ class _DayButton extends StatelessWidget {
 // ---------------------------------------------------------------------
 // やることを足す・直す（item をわたすと直す。消すボタンも出る）
 // ---------------------------------------------------------------------
+// ・tests：えらべる試験。2つ以上あると、どの試験のやることかをえらべる
+// ・planId：はじめにえらんでおく試験（ないときは、いちばん近い試験）
 Future<void> showPlanItemEditor(
   BuildContext context, {
   PlanItem? item,
   String? day,
+  List<PlanTest> tests = const [],
+  String? planId,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: context.pal.card,
+    backgroundColor: HomeTone.bg(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (_) => _PlanItemEditor(item: item, day: day ?? StudyPlan.todayKey),
+    builder: (_) => _PlanItemEditor(
+      item: item,
+      day: day ?? StudyPlan.todayKey,
+      tests: tests,
+      planId: planId,
+    ),
   );
 }
 
 class _PlanItemEditor extends StatefulWidget {
   final PlanItem? item;
   final String day;
+  final List<PlanTest> tests;
+  final String? planId;
 
-  const _PlanItemEditor({this.item, required this.day});
+  const _PlanItemEditor({
+    this.item,
+    required this.day,
+    this.tests = const [],
+    this.planId,
+  });
 
   @override
   State<_PlanItemEditor> createState() => _PlanItemEditorState();
@@ -108,6 +125,17 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
   late String _subject = widget.item?.subject ?? ProfileOptions.subjects.first;
   late String _day = widget.item?.date ?? widget.day;
   late int _minutes = widget.item?.minutes ?? 30;
+
+  // どの試験のやることか。えらべるのは、まだ終わっていない試験（今のやることの試験もふくむ）
+  late final List<PlanTest> _choicesOfTest = widget.tests
+      .where(
+        (t) => StudyPlan.daysUntil(t.date) >= 0 || t.id == widget.item?.planId,
+      )
+      .toList();
+  late String _planId =
+      widget.item?.planId ??
+      widget.planId ??
+      (_choicesOfTest.isEmpty ? '' : _choicesOfTest.first.id);
   late final _title = TextEditingController(text: widget.item?.title ?? '');
   String? _error;
   bool _saving = false;
@@ -134,6 +162,7 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
     setState(() => _saving = true);
     final next = PlanItem(
       id: widget.item?.id ?? '',
+      planId: _planId,
       date: _day,
       subject: _subject,
       title: title,
@@ -200,13 +229,14 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
       showCheckmark: false,
       onSelected: (_) => onTap(),
       labelStyle: TextStyle(
-        fontSize: 13.5,
+        fontSize: 13,
         fontWeight: FontWeight.w600,
         color: selected ? Colors.white : p.text,
       ),
       selectedColor: AppColors.primary,
-      backgroundColor: p.field,
+      backgroundColor: HomeTone.fill(context),
       side: BorderSide.none,
+      // 両はしが丸い形（ホームのタイマーの教科えらびと同じ）
       shape: const StadiumBorder(),
     );
 
@@ -216,11 +246,23 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
       ),
       child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+          padding: const EdgeInsets.fromLTRB(17, 10, 17, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              // 上のつまみ（40×4。ほかのシートと同じ）
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: HomeTone.ringOff(context),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               Text(
                 widget.item == null ? 'やることを足す' : 'やることを直す',
                 style: TextStyle(
@@ -230,6 +272,23 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
                 ),
               ),
               const SizedBox(height: 16),
+              // 試験が2つ以上あるときだけ、どの試験のやることかをえらぶ
+              if (_choicesOfTest.length > 1) ...[
+                const AppFieldLabel('試験'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final t in _choicesOfTest)
+                      chip(
+                        t.name.isEmpty ? '試験' : t.name,
+                        t.id == _planId,
+                        () => setState(() => _planId = t.id),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
               const AppFieldLabel('教科'),
               Wrap(
                 spacing: 8,
@@ -291,18 +350,20 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
-                height: 50,
+                height: 44,
                 child: ElevatedButton(
                   onPressed: _saving ? null : _save,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryStrong,
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: const StadiumBorder(),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: const Text(
                     '保存する',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -310,11 +371,15 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
                 Center(
                   child: TextButton(
                     onPressed: _saving ? null : _delete,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     child: Text(
                       'このやることを消す',
                       style: TextStyle(
                         color: AppColors.red,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -328,24 +393,30 @@ class _PlanItemEditorState extends State<_PlanItemEditor> {
 }
 
 // ---------------------------------------------------------------------
-// 次の試験を決める・変える（current をわたすと、消すボタンも出る）
+// 試験を足す・変える（current をわたすと、消すボタンも出る）
+// ・items：今のやること（試験を消すときに、その試験のやることもいっしょに消す）
 // ---------------------------------------------------------------------
-Future<void> showTestEditor(BuildContext context, {PlanTest? current}) {
+Future<void> showTestEditor(
+  BuildContext context, {
+  PlanTest? current,
+  List<PlanItem> items = const [],
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: context.pal.card,
+    backgroundColor: HomeTone.bg(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (_) => _TestEditor(current: current),
+    builder: (_) => _TestEditor(current: current, items: items),
   );
 }
 
 class _TestEditor extends StatefulWidget {
   final PlanTest? current;
+  final List<PlanItem> items;
 
-  const _TestEditor({this.current});
+  const _TestEditor({this.current, this.items = const []});
 
   @override
   State<_TestEditor> createState() => _TestEditorState();
@@ -381,9 +452,10 @@ class _TestEditorState extends State<_TestEditor> {
     try {
       // 同じ試験の日を直すときは、始めた日をそのままにする（何％できたかが変わらない）
       final keepStart = widget.current != null && widget.current!.date == day;
-      await StudyPlan.setTest(
-        name.isEmpty ? '試験' : name,
-        day,
+      await StudyPlan.saveTest(
+        id: widget.current?.id ?? '',
+        name: name.isEmpty ? '試験' : name,
+        date: day,
         startDate: keepStart ? widget.current!.startDate : null,
       );
       if (mounted) Navigator.pop(context);
@@ -399,20 +471,22 @@ class _TestEditorState extends State<_TestEditor> {
   }
 
   Future<void> _clear() async {
+    final current = widget.current;
+    if (current == null) return;
     final ok = await showConfirmDialog(
       context,
-      title: '試験を外す',
-      message: '試験の日を外しますか？\nやることは消えません。',
-      okText: '外す',
+      title: '試験を消す',
+      message: '「${current.name}」と、この試験のやることを消しますか？\n元にはもどせません。',
+      okText: '消す',
       okColor: AppColors.red,
     );
     if (ok != true || !mounted) return;
     try {
-      await StudyPlan.clearTest();
+      await StudyPlan.deleteTest(current, widget.items);
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      debugPrint('試験を外せませんでした: $e');
-      if (mounted) await showErrorDialog(context, '外せませんでした。もう一度お試しください。');
+      debugPrint('試験を消せませんでした: $e');
+      if (mounted) await showErrorDialog(context, '消せませんでした。もう一度お試しください。');
     }
   }
 
@@ -426,13 +500,25 @@ class _TestEditorState extends State<_TestEditor> {
       ),
       child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+          padding: const EdgeInsets.fromLTRB(17, 10, 17, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              // 上のつまみ（40×4。ほかのシートと同じ）
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: HomeTone.ringOff(context),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               Text(
-                widget.current == null ? '試験の日を決める' : '試験を変える',
+                widget.current == null ? '試験を足す' : '試験を変える',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -474,18 +560,20 @@ class _TestEditorState extends State<_TestEditor> {
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
-                height: 50,
+                height: 44,
                 child: ElevatedButton(
                   onPressed: _saving ? null : _save,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryStrong,
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: const StadiumBorder(),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: const Text(
                     '保存する',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -494,7 +582,7 @@ class _TestEditorState extends State<_TestEditor> {
                   child: TextButton(
                     onPressed: _saving ? null : _clear,
                     child: Text(
-                      '試験を外す',
+                      'この試験を消す',
                       style: TextStyle(
                         color: AppColors.red,
                         fontWeight: FontWeight.bold,

@@ -10,7 +10,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/main.dart' show todayStudySeconds;
@@ -25,7 +24,6 @@ class RecentRecordsSection extends StatefulWidget {
   final String userId;
 
   // 枠のあるカードにせず、白い面に直接のせるか（学習記録の画面）
-  final bool flat;
 
   const RecentRecordsSection({
     super.key,
@@ -33,7 +31,6 @@ class RecentRecordsSection extends StatefulWidget {
     required this.textColor,
     required this.secondaryColor,
     required this.userId,
-    this.flat = false,
   });
 
   @override
@@ -50,10 +47,44 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
   // （タイマーを止めて保存されたら、開きなおさなくても一覧が変わる）
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
 
+  // 今日の目標（分）。今日の行で「目標達成」を出すために使う（自分のページだけ）
+  int _todayGoalMinutes = 0;
+
   @override
   void initState() {
     super.initState();
     _listenRecentRecords();
+    _loadTodayGoal();
+  }
+
+  // 今日の目標（曜日ごとの目標）を読む
+  Future<void> _loadTodayGoal() async {
+    if (!_isMe) return;
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection("users")
+          .doc(widget.userId)
+          .get();
+      final goaltime = doc.data()?["goaltime"];
+      if (goaltime is! Map) return;
+
+      const keys = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+      ];
+      final minutes =
+          (goaltime[keys[DateTime.now().weekday - 1]] as num?)?.toInt() ?? 0;
+
+      if (mounted) setState(() => _todayGoalMinutes = minutes);
+    } catch (e) {
+      debugPrint("今日の目標を読めませんでした: $e");
+    }
   }
 
   @override
@@ -84,6 +115,7 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
                 "date": doc.id,
                 "studyTime": (data["studyTime"] as num?)?.toInt() ?? 0,
                 "subjects": StudyRecordRow.subjectsOf(data),
+                "goalAchieved": StudyRecordRow.goalAchievedOf(data),
               };
             }).toList();
 
@@ -148,6 +180,11 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
           (record) => record["date"] == todayId,
           orElse: () => const <String, dynamic>{},
         )["subjects"],
+        // 今日は、目標に届いたときだけ「目標達成」を出す（まだ届いていないのは、勉強の途中のため出さない）
+        "goalAchieved":
+            _todayGoalMinutes > 0 && todaySeconds >= _todayGoalMinutes * 60
+            ? true
+            : null,
       });
     }
 
@@ -182,7 +219,7 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
                 "最近の学習記録",
                 style: TextStyle(
                   color: widget.textColor,
-                  fontSize: widget.flat ? 18 : 16,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -216,7 +253,7 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
                 "まだ学習記録がありません",
-                style: TextStyle(color: widget.secondaryColor, fontSize: 13),
+                style: TextStyle(color: widget.secondaryColor, fontSize: 14),
               ),
             )
           else
@@ -233,6 +270,7 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
                 secondaryColor: widget.secondaryColor,
                 showDivider: index != recentRecords.length - 1,
                 subjects: (record["subjects"] as Map<String, int>?) ?? const {},
+                goalAchieved: record["goalAchieved"] as bool?,
               );
             }),
         ],
@@ -240,27 +278,10 @@ class _RecentRecordsSectionState extends State<RecentRecordsSection> {
     );
   }
 
+  // 箱で囲まず、白い地にそのまま（ホームと同じ）
   Widget _card(Widget child) {
-    if (widget.flat) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-        child: child,
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        18, // 左
-        18, // 上
-        18, // 右
-        10, // 下
-      ),
-      decoration: BoxDecoration(
-        color: widget.cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: context.pal.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: child,
     );
   }

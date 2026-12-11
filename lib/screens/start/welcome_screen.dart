@@ -15,7 +15,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/main.dart' show MainNavigationScreen;
 import 'package:study_support_app/screens/start/onboarding_screen.dart';
 import 'package:study_support_app/services/google_account.dart';
@@ -130,203 +130,197 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final p = context.pal;
 
+    // 2026-12-12：Instagram のはじめの画面のように、白い面のまん中にアイコンと名前、
+    // 下にボタンを並べる（前の、大きな青いカードはやめた）
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             // パソコンの広い画面でも、横に広がりすぎないようにする
             constraints: const BoxConstraints(maxWidth: 480),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(17, 24, 17, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ------------------------------------------
-                  // アプリの名前とひとこと
-                  // ------------------------------------------
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
-                    decoration: BoxDecoration(
-                      color: _blue,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(17, 24, 17, 16),
+                child: ConstrainedBox(
+                  // 画面が高いときは、アイコンをまん中に、ボタンを下に置く
+                  constraints: BoxConstraints(minHeight: box.maxHeight - 40),
+                  child: IntrinsicHeight(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // アプリのアイコン（まわりの余白が広い絵なので、少し大きくして入れる）
-                        Container(
-                          width: 72,
-                          height: 72,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Transform.scale(
-                            scale: 1.25,
-                            child: Image.asset(
-                              "assets/images/app_icon4.png",
-                              cacheWidth: 360,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 64),
-                        Text(
-                          "Study Link",
-                          style: GoogleFonts.outfit(
-                            fontSize: 44,
-                            height: 1.1,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        // 文字を大きくしていても、変なところで改行しないように
-                        const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            "勉強の時間を記録して、\n友達といっしょにがんばろう",
-                            softWrap: false,
-                            style: TextStyle(
-                              fontSize: 16,
-                              height: 1.6,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
+                        const Spacer(),
+                        _buildBrand(p),
+                        const Spacer(),
+                        const SizedBox(height: 32),
+                        ..._buildButtons(p),
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: 32),
-
-                  if (_errorText != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        _errorText!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.5,
-                          color: AppColors.red,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-
-                  // ------------------------------------------
-                  // Google で続ける（おすすめ）
-                  // ------------------------------------------
-                  SizedBox(
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: _isBusy ? null : _continueWithGoogle,
-                      icon: _isGoogleBusy
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const _GoogleMark(),
-                      label: const Text(
-                        "Google で続ける",
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _blue,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: _blue.withValues(alpha: 0.6),
-                        disabledForegroundColor: Colors.white,
-                        elevation: 0,
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "機種を変えても、データを引きつげます。\n前に使っていたアカウントにも戻れます",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: p.secondary,
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // ------------------------------------------
-                  // ゲストではじめる
-                  // ------------------------------------------
-                  SizedBox(
-                    height: 54,
-                    child: OutlinedButton.icon(
-                      onPressed: _isBusy ? null : _startAsGuest,
-                      icon: _isGuestBusy
-                          ? SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: _blue,
-                              ),
-                            )
-                          : const AppIcon(AppIcons.user),
-                      label: const Text(
-                        "ゲストではじめる",
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: p.primaryText,
-                        backgroundColor: p.primarySoft,
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "あとから、設定で Google と連携できます",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: p.secondary),
-                  ),
-                  const SizedBox(height: 20),
-                  TextButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PrivacyPolicyScreen(),
-                      ),
-                    ),
-                    style: TextButton.styleFrom(foregroundColor: p.primaryText),
-                    child: const Text(
-                      "プライバシーポリシー",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  // アプリのアイコン・名前・ひとこと（まん中）
+  Widget _buildBrand(AppPalette p) {
+    return Column(
+      children: [
+        // アプリのアイコン（まわりの余白が広い絵なので、少し大きくして入れる）
+        Container(
+          width: 88,
+          height: 88,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            // 白い画面でも、アイコンのふちが分かるよう細い線
+            border: Border.all(color: HomeTone.line(context), width: 0.5),
+          ),
+          child: Transform.scale(
+            scale: 1.25,
+            child: Image.asset("assets/images/app_icon4.png", cacheWidth: 360),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          "Study Link",
+          style: TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 40,
+            height: 1.1,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.5,
+            color: p.text,
+          ),
+        ),
+        const SizedBox(height: 12),
+        // 文字を大きくしていても、変なところで改行しないように
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            "勉強の時間を記録して、\n友達といっしょにがんばろう",
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, height: 1.6, color: p.secondary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 下のボタン（Google・ゲスト・プライバシーポリシー）
+  List<Widget> _buildButtons(AppPalette p) {
+    const label = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    );
+
+    return [
+      if (_errorText != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(
+            _errorText!,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.red,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+
+      // ------------------------------------------
+      // Google で続ける（おすすめ。青い主なボタン）
+      // ------------------------------------------
+      SizedBox(
+        height: 48,
+        child: ElevatedButton.icon(
+          onPressed: _isBusy ? null : _continueWithGoogle,
+          icon: _isGoogleBusy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.white,
+                  ),
+                )
+              : const _GoogleMark(),
+          label: const Text("Google で続ける", style: label),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _blue,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: _blue.withValues(alpha: 0.6),
+            disabledForegroundColor: Colors.white,
+            elevation: 0,
+            shape: buttonShape,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        "機種を変えても、データを引きつげます。\n前に使っていたアカウントにも戻れます",
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, height: 1.5, color: p.secondary),
+      ),
+
+      const SizedBox(height: 20),
+
+      // ------------------------------------------
+      // ゲストではじめる（灰色のボタン）
+      // ------------------------------------------
+      SizedBox(
+        height: 48,
+        child: ElevatedButton.icon(
+          onPressed: _isBusy ? null : _startAsGuest,
+          icon: _isGuestBusy
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: p.text,
+                  ),
+                )
+              : AppIcon(AppIcons.user, size: 20, color: p.text),
+          label: const Text("ゲストではじめる", style: label),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: HomeTone.fill(context),
+            foregroundColor: p.text,
+            disabledBackgroundColor: HomeTone.fill(context),
+            disabledForegroundColor: p.muted,
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            shape: buttonShape,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        "あとから、設定で Google と連携できます",
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, color: p.secondary),
+      ),
+      const SizedBox(height: 12),
+      TextButton(
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+        ),
+        style: TextButton.styleFrom(foregroundColor: p.secondary),
+        child: const Text(
+          "プライバシーポリシー",
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+    ];
   }
 }
 

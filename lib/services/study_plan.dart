@@ -6,8 +6,11 @@
 // ・やること1つ＝ users/{uid}/plan_items/{id}
 //     date（"2026-12-10" の形の日にち）・subject（教科）・title（やること）
 //     minutes（予定の分）・done（終わったか）・createdAt
-// ・次の試験＝ users/{uid}/plan/test
+//     planId（どの試験の計画か。前に作ったやることにはなく、そのときは legacyId の試験）
+// ・試験（計画）＝ users/{uid}/plans/{id}。いくつでも作れる（maxTests まで。2026-12-11）
 //     name（試験の名前）・date（試験の日）・startDate（計画を始めた日）
+// ・前は試験が1つだけで users/{uid}/plan/test にあった。
+//   migrateLegacyTest で plans/test（id は legacyId）へ移す
 // ・AI に計画を作ってもらうときは、決まった形の行（計画|日にち|教科|やること|分）で
 //   答えてもらい、parseAiPlan で読みとる
 // ======================================================================
@@ -28,8 +31,12 @@ class PlanItem {
   final int minutes;
   final bool done;
 
+  // どの試験の計画か（PlanTest.id）
+  final String planId;
+
   const PlanItem({
     this.id = '',
+    this.planId = '',
     required this.date,
     required this.subject,
     required this.title,
@@ -42,14 +49,17 @@ class PlanItem {
     return PlanItem(
       id: doc.id,
       date: (d['date'] ?? '').toString(),
-      subject: (d['subject'] ?? 'その他').toString(),
+      subject: StudyPlan._subjectOf(d['subject']),
       title: (d['title'] ?? '').toString(),
       minutes: (d['minutes'] is num) ? (d['minutes'] as num).toInt() : 0,
       done: d['done'] == true,
+      // 前に作ったやること（planId がない）は、前の1つだけの試験のもの
+      planId: (d['planId'] ?? StudyPlan.legacyId).toString(),
     );
   }
 
   Map<String, Object> toMap() => {
+    if (planId.isNotEmpty) 'planId': planId,
     'date': date,
     'subject': subject,
     'title': title,
@@ -61,6 +71,7 @@ class PlanItem {
   bool operator ==(Object other) =>
       other is PlanItem &&
       other.id == id &&
+      other.planId == planId &&
       other.date == date &&
       other.subject == subject &&
       other.title == title &&
@@ -68,17 +79,20 @@ class PlanItem {
       other.done == done;
 
   @override
-  int get hashCode => Object.hash(id, date, subject, title, minutes, done);
+  int get hashCode =>
+      Object.hash(id, planId, date, subject, title, minutes, done);
 }
 
-// 次の試験
+// 試験（その日までの計画を1つ持つ）
 @immutable
 class PlanTest {
+  final String id;
   final String name;
   final String date; // 試験の日
   final String startDate; // 計画を始めた日（何％できたかを、この日から数える）
 
   const PlanTest({
+    this.id = '',
     required this.name,
     required this.date,
     required this.startDate,
@@ -93,6 +107,12 @@ class StudyPlan {
   static const int maxTitle = 60;
   static const int maxAiItems = 40;
 
+  // 作れる試験の数
+  static const int maxTests = 10;
+
+  // 前の、1つだけだった試験の id（plans/test に移す）
+  static const String legacyId = 'test';
+
   static String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
   static DocumentReference<Map<String, dynamic>> _me(String uid) =>
@@ -101,7 +121,11 @@ class StudyPlan {
   static CollectionReference<Map<String, dynamic>> _items(String uid) =>
       _me(uid).collection('plan_items');
 
-  static DocumentReference<Map<String, dynamic>> _test(String uid) =>
+  static CollectionReference<Map<String, dynamic>> _tests(String uid) =>
+      _me(uid).collection('plans');
+
+  // 前の、1つだけの試験の場所
+  static DocumentReference<Map<String, dynamic>> _legacyTest(String uid) =>
       _me(uid).collection('plan').doc('test');
 
   // ---------------- 日にち ----------------
@@ -170,20 +194,47 @@ class StudyPlan {
         .map((s) => s.docs.map(PlanItem.fromDoc).toList());
   }
 
-  static Stream<PlanTest?> test() {
+  // 試験の一覧（日にちの近い順）
+  static Stream<List<PlanTest>> tests() {
     final uid = _uid;
-    if (uid == null) return Stream.value(null);
-    return _test(uid).snapshots().map((doc) {
-      final d = doc.data();
-      if (d == null) return null;
-      final date = (d['date'] ?? '').toString();
-      if (parseDay(date) == null) return null;
-      return PlanTest(
-        name: (d['name'] ?? '').toString(),
-        date: date,
-        startDate: (d['startDate'] ?? date).toString(),
-      );
+    if (uid == null) return Stream.value(const []);
+    return _tests(uid).snapshots().map((s) {
+      final list = <PlanTest>[];
+      for (final doc in s.docs) {
+        final test = _testOf(doc.id, doc.data());
+        if (test != null) list.add(test);
+      }
+      return list..sort((a, b) => a.date.compareTo(b.date));
     });
+  }
+
+  static PlanTest? _testOf(String id, Map<String, dynamic> d) {
+    final date = (d['date'] ?? '').toString();
+    if (parseDay(date) == null) return null;
+    return PlanTest(
+      id: id,
+      name: (d['name'] ?? '').toString(),
+      date: date,
+      startDate: (d['startDate'] ?? date).toString(),
+    );
+  }
+
+  // 前の、1つだけの試験（plan/test）を、plans/test へ移す（1回だけ。なければ何もしない）
+  static Future<void> migrateLegacyTest() async {
+    final uid = _uid;
+    if (uid == null) return;
+    final old = await _legacyTest(uid).get();
+    final d = old.data();
+    if (d == null) return;
+    final batch = FirebaseFirestore.instance.batch()
+      ..set(_tests(uid).doc(legacyId), {
+        'name': (d['name'] ?? '').toString(),
+        'date': (d['date'] ?? '').toString(),
+        'startDate': (d['startDate'] ?? d['date'] ?? '').toString(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      })
+      ..delete(old.reference);
+    await batch.commit();
   }
 
   // ---------------- 書く ----------------
@@ -216,11 +267,18 @@ class StudyPlan {
     await saveOrQueue(_items(uid).doc(item.id).delete());
   }
 
-  static Future<void> setTest(String name, String date, {String? startDate}) {
+  // 試験を作る・直す（id が空なら作る）
+  static Future<void> saveTest({
+    String id = '',
+    required String name,
+    required String date,
+    String? startDate,
+  }) {
     final uid = _uid;
     if (uid == null) return Future.value();
+    final doc = id.isEmpty ? _tests(uid).doc() : _tests(uid).doc(id);
     return saveOrQueue(
-      _test(uid).set({
+      doc.set({
         'name': name,
         'date': date,
         'startDate': startDate ?? todayKey,
@@ -229,31 +287,52 @@ class StudyPlan {
     );
   }
 
-  static Future<void> clearTest() {
+  // 試験を消す（その試験のやることも、いっしょに消す）
+  static Future<void> deleteTest(PlanTest test, List<PlanItem> items) async {
     final uid = _uid;
-    if (uid == null) return Future.value();
-    return saveOrQueue(_test(uid).delete());
+    if (uid == null || test.id.isEmpty) return;
+    // 消すやること：わたされたもの（前の、planId のないやることもふくむ）と、
+    // 前の日のものもふくめて、この試験の planId がついたもの
+    final ids = {
+      for (final i in items)
+        if (i.planId == test.id && i.id.isNotEmpty) i.id,
+    };
+    final saved = await _items(uid).where('planId', isEqualTo: test.id).get();
+    ids.addAll(saved.docs.map((d) => d.id));
+
+    final batch = FirebaseFirestore.instance.batch()
+      ..delete(_tests(uid).doc(test.id));
+    for (final id in ids) {
+      batch.delete(_items(uid).doc(id));
+    }
+    await saveOrQueue(batch.commit());
   }
 
   // AI の計画にする：案に入っている日の、まだ終わっていないやることを入れかえる
   // （終わったものは残す。案に入っていない日は、そのまま）
+  // （ほかの試験のやることは、さわらない）
   static Future<void> applyAiPlan(
     List<PlanItem> plan,
-    List<PlanItem> current,
-  ) async {
+    List<PlanItem> current, {
+    required String planId,
+  }) async {
     final uid = _uid;
     if (uid == null || plan.isEmpty) return;
 
     final days = plan.map((p) => p.date).toSet();
     final batch = FirebaseFirestore.instance.batch();
     for (final old in current) {
-      if (!old.done && days.contains(old.date) && old.id.isNotEmpty) {
+      if (!old.done &&
+          old.planId == planId &&
+          days.contains(old.date) &&
+          old.id.isNotEmpty) {
         batch.delete(_items(uid).doc(old.id));
       }
     }
     for (final p in plan) {
       batch.set(_items(uid).doc(), {
         ...p.toMap(),
+        'planId': planId,
         'done': false,
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -268,6 +347,8 @@ class StudyPlan {
     required String userText,
     required PlanTest? test,
     required List<PlanItem> items,
+    // ほかの試験のやること（その日の合計がふえすぎないように、AI に知らせる）
+    List<PlanItem> otherItems = const [],
     DateTime? now,
   }) {
     final n = now ?? DateTime.now();
@@ -280,11 +361,27 @@ class StudyPlan {
 
     if (test != null) {
       b.writeln(
-        '次の試験：${test.name.isEmpty ? '試験' : test.name}・${test.date}'
+        '計画を作る試験：${test.name.isEmpty ? '試験' : test.name}・${test.date}'
         '（あと${daysUntil(test.date, now: n)}日）',
       );
     } else {
-      b.writeln('次の試験：決まっていない');
+      b.writeln('計画を作る試験：決まっていない');
+    }
+
+    // ほかの試験のやること（日ごとの合計だけ）
+    final others = <String, int>{};
+    for (final i in otherItems) {
+      if (!i.done && i.date.compareTo(today) >= 0) {
+        others[i.date] = (others[i.date] ?? 0) + i.minutes;
+      }
+    }
+    if (others.isNotEmpty) {
+      b.writeln('ほかの試験の勉強で、もう決まっている時間（日ごと）：');
+      for (final e
+          in (others.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+              .take(30)) {
+        b.writeln('${e.key} ${e.value}分');
+      }
     }
 
     final undone = items.where((i) => !i.done && i.date.compareTo(today) >= 0);
@@ -309,9 +406,15 @@ class StudyPlan {
             : '・日にちは今日から先の日を、$today の形で書く',
       )
       ..writeln('・教科は ${ProfileOptions.subjects.join('・')} のどれか')
-      ..writeln('・1日の合計は、むりのない時間にする')
+      ..writeln('・1日の合計は、ほかの試験の時間もふくめて、むりのない時間にする')
       ..writeln('計画を変えないときは、この形の行は書かないでください。');
     return b.toString();
+  }
+
+  // 教科（一覧にないもの・前の「その他」は、教科なし＝空）
+  static String _subjectOf(Object? raw) {
+    final s = (raw ?? '').toString().trim();
+    return ProfileOptions.subjects.contains(s) ? s : '';
   }
 
   // 計画|日にち|教科|やること|分 の行を、やることに読みかえる
@@ -337,9 +440,8 @@ class StudyPlan {
       // 試験の日より後の日は、とばす
       if (until != null && dayKey(day).compareTo(until) > 0) continue;
 
-      final subject = ProfileOptions.subjects.contains(m[2]!.trim())
-          ? m[2]!.trim()
-          : 'その他';
+      // 一覧にない教科は、教科なし（空）にする
+      final subject = _subjectOf(m[2]!.trim());
       var title = m[3]!.trim();
       if (title.isEmpty) continue;
       if (title.length > maxTitle) title = title.substring(0, maxTitle);

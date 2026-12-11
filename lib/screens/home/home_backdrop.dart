@@ -3,8 +3,7 @@
 //
 // 主なクラス: HomeBackdrop
 // 使う場所: home_screen.dart（いちばん上）
-// ・今日の目標に近づくほど、灯りがともる・ピースが外れる
-// ・child は景色の上にのせる白い文字など。child の下にも景色を見せる
+// ・今日の目標に近づくほど、灯りがともる・写真に色がつく
 // ======================================================================
 
 import 'dart:async';
@@ -16,16 +15,10 @@ import 'package:study_support_app/screens/home/wallpaper_puzzle.dart';
 import 'package:study_support_app/services/home_wallpaper.dart';
 
 class HomeBackdrop extends StatefulWidget {
-  final Widget child;
-
-  // 下に見せる景色の高さ
+  // 街の高さ
   final double cityHeight;
 
-  const HomeBackdrop({
-    super.key,
-    required this.child,
-    this.cityHeight = HomeCitySky.maxCityHeight,
-  });
+  const HomeBackdrop({super.key, this.cityHeight = HomeCitySky.maxCityHeight});
 
   @override
   State<HomeBackdrop> createState() => _HomeBackdropState();
@@ -67,7 +60,7 @@ class _HomeBackdropState extends State<HomeBackdrop>
     _changeTimer?.cancel();
 
     final now = DateTime.now();
-    final next = [HomeCitySky.morningHour, HomeCitySky.nightHour, 24]
+    final next = [HomeCitySky.morningHour, HomeCitySky.nightHourOf(now), 24]
         .map((hour) => DateTime(now.year, now.month, now.day, hour))
         .firstWhere((time) => time.isAfter(now));
 
@@ -85,50 +78,25 @@ class _HomeBackdropState extends State<HomeBackdrop>
         app.todayStudySeconds,
         HomeWallpaper.path,
       ]),
-      // 景色が変わっても、child は作りなおさない
-      child: widget.child,
-      builder: (context, child) {
+      builder: (context, _) {
         final goal = app.dailyTargetHours.value * 3600;
 
         // 目標を決めていない日は、2時間で全部
         final progress = app.todayStudySeconds.value / (goal > 0 ? goal : 7200);
         final wallpaper = HomeWallpaper.path.value;
-        final shadows = wallpaper == null
-            ? const <Shadow>[]
-            : WallpaperPuzzle.textShadows;
-
-        // 壁紙を変えてもタイマーが作りなおされないように、
-        // 後ろの景色だけを入れかえる
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: wallpaper == null
-                  ? HomeCitySky(
-                      progress: progress,
-                      cityHeight: widget.cityHeight,
-                      // 右上のアイコンの下、「教科をえらぶ」の横
-                      // （上の余白4・アイコン48・すき間10・教科の札の半分17）
-                      orbY: MediaQuery.paddingOf(context).top + 79,
-                      now: DateTime.now(),
-                      child: const SizedBox.expand(),
-                    )
-                  : WallpaperPuzzle(
-                      imagePath: wallpaper,
-                      progress: progress,
-                      today: DateTime.now(),
-                    ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(bottom: widget.cityHeight),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(shadows: shadows),
-                child: IconTheme.merge(
-                  data: IconThemeData(shadows: shadows),
-                  child: child!,
+        return SizedBox.expand(
+          child: wallpaper == null
+              ? HomeCitySky(
+                  progress: progress,
+                  cityHeight: widget.cityHeight,
+                  now: DateTime.now(),
+                  child: const SizedBox.expand(),
+                )
+              : WallpaperPuzzle(
+                  imagePath: wallpaper,
+                  progress: progress,
+                  today: DateTime.now(),
                 ),
-              ),
-            ),
-          ],
         );
       },
     );

@@ -17,7 +17,6 @@ import 'package:flutter/cupertino.dart'
     show CupertinoTimerPicker, CupertinoTimerPickerMode;
 import 'package:flutter/services.dart';
 import 'dart:async';
-import 'package:google_fonts/google_fonts.dart';
 // ← 'app' という名前のあだ名を付ける
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:study_support_app/services/timer_service.dart';
@@ -27,6 +26,7 @@ import 'package:study_support_app/services/study_timer_remote.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 
 // ================================================================
 // 学習タイマー
@@ -687,25 +687,25 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     final result = await showModalBottomSheet<Duration>(
       context: context,
-      backgroundColor: context.pal.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      backgroundColor: HomeTone.bg(context),
+      // 上の角は16（テーマ）。上に、つまむ所を出す
+      showDragHandle: true,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
             return SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(17, 18, 17, 14),
+                padding: const EdgeInsets.fromLTRB(17, 0, 17, 14),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'タイマーの時間',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
+                        color: sheetContext.pal.text,
                       ),
                     ),
 
@@ -723,11 +723,14 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                           selected: isSelected,
                           showCheckmark: false,
                           selectedColor: AppColors.primary,
-                          backgroundColor: sheetContext.pal.field,
+                          backgroundColor: HomeTone.fill(sheetContext),
                           side: BorderSide.none,
                           labelStyle: TextStyle(
-                            color: isSelected ? Colors.white : null,
-                            fontWeight: FontWeight.bold,
+                            color: isSelected
+                                ? Colors.white
+                                : sheetContext.pal.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                           ),
                           shape: const StadiumBorder(),
                           onSelected: (_) {
@@ -755,11 +758,13 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
                     SizedBox(
                       width: double.infinity,
-                      height: 46,
+                      height: 44,
                       child: FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.primary,
-                          shape: const StadiumBorder(),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         onPressed: () {
                           Navigator.pop(sheetContext, selected);
@@ -767,8 +772,8 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                         child: const Text(
                           '決定',
                           style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -852,6 +857,26 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // ストップウォッチ／タイマーの切りかえ（めくる部分の外に1つだけ置き、
+            // めくるのに合わせて、下の黒い線だけがすべる。Instagram のタブと同じ）
+            AnimatedBuilder(
+              animation: _pageController,
+              builder: (context, _) {
+                var position = _isCountdown ? 1.0 : 0.0;
+                if (_pageController.hasClients &&
+                    _pageController.position.hasContentDimensions &&
+                    _pageController.position.maxScrollExtent > 0) {
+                  position =
+                      (_pageController.offset /
+                              _pageController.position.maxScrollExtent)
+                          .clamp(0.0, 1.0);
+                }
+                return _modeSwitch(position);
+              },
+            ),
+
+            const SizedBox(height: 6),
+
             // 高さはカードに合わせ、横だけ画面の端まで広げる
             IntrinsicHeight(
               child: OverflowBox(
@@ -896,19 +921,6 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
                 ),
               ),
             ),
-
-            // ==================================================
-            // 今どちらのカードか（●○）。左：増える／右：減る
-            // ==================================================
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _pageDot(!_isCountdown),
-                const SizedBox(width: 6),
-                _pageDot(_isCountdown),
-              ],
-            ),
           ],
         );
       },
@@ -917,8 +929,13 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
   // ==============================================================
   // カード1枚分（countdownCard: 減るタイマーのカードか）
+  // ・Instagram・Threads に寄せた形（2026-12-11。前の青い空の上の形は ccaf160）
+  //   白い地に黒い字。切りかえのタブは、めくる部分の外（build の上）に1つだけ置く
+  //   下は Instagram のプロフィールの「編集する・シェア」のような、横に並んだ角丸のボタン
   // ==============================================================
   Widget _buildCard({required bool countdownCard, required bool isRunning}) {
+    final p = context.pal;
+
     // このカードが今えらばれているカードか
     final isActive = countdownCard == _isCountdown;
 
@@ -927,221 +944,220 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
 
     final running = isActive && isRunning;
 
+    // 止めていて、時間が0でない（もう一度「再開」できる）
+    final paused = isActive && !isRunning && total > Duration.zero;
+
     // 減るタイマーで止まっているときは、時間を決められる
-    final canPickTime = countdownCard && !running;
+    // ・時間が進んでいる途中（一時停止中）は変えられない。リセットして0にしてから
+    final canPickTime = countdownCard && !running && total == Duration.zero;
 
-    return Container(
-      // カードの面は置かず、ホームの青い背景の上に直接のせる
-      color: Colors.transparent,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ======================================================
-          // 見出し（計測中は「計測中」の札、減るタイマーは設定時間の札）
-          // ======================================================
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  // 文字が大きい設定でもはみ出さないようにする
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _modeSwitch(countdownCard),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (canPickTime)
-                GestureDetector(
-                  onTap: isActive ? _pickCountdownTime : null,
-                  child: _badge(
-                    children: [
-                      Text(
-                        _targetLabel(_countdownTarget),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      const AppIcon(
-                        AppIcons.pencilSimple,
-                        size: 12,
-                        color: Colors.white,
-                      ),
-                    ],
-                  ),
-                )
-              else
-                AnimatedOpacity(
-                  opacity: running ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: _badge(
-                    children: [
-                      AppIcon(
-                        AppIcons.circleFill,
-                        size: 8,
-                        color: AppColors.red,
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        "計測中",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-
-          const SizedBox(height: 4),
-
-          // ======================================================
-          // 時間（大きく、数字の幅をそろえてちらつかないように）
-          // 減るタイマーで止まっているときは、押すと時間を決められる
-          // ======================================================
-          GestureDetector(
-            onTap: canPickTime && isActive ? _pickCountdownTime : null,
-            // 文字が大きい設定でもはみ出さないよう、入りきらないときだけ縮める
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: _bigTime(
-                _formatTime(countdown: countdownCard, total: total),
-              ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // ======================================================
+        // 時間（大きく、数字の幅をそろえてちらつかないように）
+        // 減るタイマーで止まっているときは、押すと時間を決められる
+        // ・上のタブの線に近すぎないよう、少しあける（2026-12-11）
+        // ======================================================
+        const SizedBox(height: 14),
+        GestureDetector(
+          onTap: canPickTime && isActive ? _pickCountdownTime : null,
+          // 文字が大きい設定でもはみ出さないよう、入りきらないときだけ縮める
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: _bigTime(
+              _formatTime(countdown: countdownCard, total: total),
             ),
           ),
+        ),
 
-          const SizedBox(height: 14),
-
-          // ======================================================
-          // 開始 / 停止（大きな横長ボタン）・リセット（小さいボタン）
-          // ======================================================
-          Row(
-            children: [
-              Expanded(
-                child: Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(29),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(29),
-                    onTap: isActive
-                        ? () {
-                            if (_stopwatch.isRunning) {
-                              _stop();
-                            } else {
-                              _start();
-                            }
-                          }
-                        : null,
-                    child: SizedBox(
-                      height: 58,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AppIcon(
-                            running ? AppIcons.pauseFill : AppIcons.playFill,
-                            color: _blue,
-                            size: 28,
-                            shadows: const [],
+        // ======================================================
+        // 時間のすぐ下の札（計測中は赤い「計測中」、減るタイマーは設定時間）
+        // 出ていないときも高さは同じ（ボタンの位置が動かないように）
+        // ======================================================
+        // 文字を大きくしたときは、札に合わせて高くなる（字が切れないように）
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 24),
+          child: canPickTime
+              ? GestureDetector(
+                  // 札のまわりも押せるように、少し広くとる
+                  behavior: HitTestBehavior.opaque,
+                  onTap: isActive ? _pickCountdownTime : null,
+                  child: Center(
+                    child: _badge(
+                      color: HomeTone.fill(context),
+                      children: [
+                        Text(
+                          _targetLabel(_countdownTarget),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: p.text,
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            running ? "停止" : "開始",
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryInk,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 4),
+                        AppIcon(AppIcons.pencilSimple, size: 12, color: p.text),
+                      ],
                     ),
                   ),
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Material(
-                // 明るい写真の上でもマークが見えるように、濃い青をうすく敷く
-                color: AppColors.tint(const Color(0x66103A66)),
-                borderRadius: BorderRadius.circular(29),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(29),
-                  onTap: isActive ? _reset : null,
-                  child: const SizedBox(
-                    width: 58,
-                    height: 58,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                )
+              : Center(
+                  child: AnimatedOpacity(
+                    opacity: running || paused ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    // 計測中：ライブ配信の札のような、赤い角丸の札
+                    // 止めているとき：灰色の「一時停止中」
+                    child: _badge(
+                      color: running ? AppColors.red : HomeTone.fill(context),
                       children: [
-                        AppIcon(
-                          AppIcons.arrowClockwise,
-                          color: Colors.white,
-                          size: 25,
-                          semanticLabel: "リセット",
+                        Text(
+                          running ? "計測中" : "一時停止中",
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: running ? Colors.white : p.secondary,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
+        ),
+
+        const SizedBox(height: 10),
+
+        // ======================================================
+        // 開始／停止（青）・リセット（灰色）を横に並べる
+        // ・止めたあと（時間が0でない）は「再開」。0のときはリセットを押せない
+        // ======================================================
+        Row(
+          children: [
+            Expanded(
+              child: _button(
+                label: running ? "停止" : (total > Duration.zero ? "再開" : "開始"),
+                icon: running ? AppIcons.pause : AppIcons.play,
+                filled: true,
+                onTap: isActive
+                    ? () {
+                        if (_stopwatch.isRunning) {
+                          _stop();
+                        } else {
+                          _start();
+                        }
+                      }
+                    : null,
               ),
-            ],
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _button(
+                label: "リセット",
+                icon: AppIcons.arrowClockwise,
+                filled: false,
+                onTap: isActive && total > Duration.zero ? _reset : null,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // 角丸のボタン（filled：青くぬる。ちがうときは灰色の面に黒い字）
+  Widget _button({
+    required String label,
+    required IconData icon,
+    required bool filled,
+    required VoidCallback? onTap,
+  }) {
+    final p = context.pal;
+    // 押せない灰色のボタンは、字もうすい灰色に
+    final fg = filled ? Colors.white : (onTap == null ? p.muted : p.text);
+
+    // 押せないときは、うすくする
+    return Opacity(
+      opacity: onTap == null ? 0.6 : 1,
+      child: Material(
+        color: filled ? _blue : HomeTone.fill(context),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AppIcon(icon, color: fg, size: 19, shadows: const []),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
 
   // 「ストップウォッチ」（増える）と「タイマー」（減る）の切りかえ
+  // （Instagram のプロフィールのタブのように、えらんだ方だけ黒い字。下の黒い線がすべる）
   // （横にめくっても切りかわる。計測中は切りかえられないので、うすくする）
-  Widget _modeSwitch(bool countdownCard) {
-    Widget item(bool countdown, IconData icon, String label) {
-      final selected = countdown == countdownCard;
-      final color = selected ? AppColors.primaryDeep : Colors.white;
+  // position：0 がストップウォッチ、1 がタイマー（めくっている途中は、その間）
+  Widget _modeSwitch(double position) {
+    final p = context.pal;
 
-      return Semantics(
-        button: true,
-        selected: selected,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: selected || _stopwatch.isRunning
-              ? null
-              : () => _pageController.animateTo(
-                  countdown ? _pageController.position.maxScrollExtent : 0,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
-                ),
-          child: Opacity(
-            opacity: !selected && _stopwatch.isRunning ? 0.5 : 1,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: selected ? Colors.white : Colors.transparent,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(icon, size: 16, color: color, shadows: const []),
-                  const SizedBox(width: 4),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: color,
-                      shadows: const [],
-                    ),
+    Widget item(bool countdown, IconData icon, String label) {
+      final selected = countdown == _isCountdown;
+      final color = selected ? p.text : p.muted;
+
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: selected || _stopwatch.isRunning
+                ? null
+                : () => _pageController.animateTo(
+                    countdown ? _pageController.position.maxScrollExtent : 0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
                   ),
-                ],
+            child: Opacity(
+              opacity: !selected && _stopwatch.isRunning ? 0.4 : 1,
+              // 押しやすいよう、高さは48
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppIcon(icon, size: 18, color: color, shadows: const []),
+                    const SizedBox(width: 5),
+                    // 文字が大きい設定でもはみ出さないよう、入りきらないときだけ縮める
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1149,76 +1165,88 @@ class _StopwatchWidgetState extends State<StopwatchWidget> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: AppColors.tint(const Color(0x66103A66)),
-        borderRadius: BorderRadius.circular(21),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          item(false, AppIcons.timer, "ストップウォッチ"),
-          item(true, AppIcons.hourglassMedium, "タイマー"),
-        ],
-      ),
-    );
-  }
-
-  // 大きな時間。数字を1つずつ同じ幅のわくに入れて、動いてもゆれないようにする
-  Widget _bigTime(String time) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
       children: [
-        for (final char in time.split(''))
-          SizedBox(
-            width: char == ':' ? 20 : 45,
-            child: Text(
-              char,
-              textAlign: TextAlign.center,
-              softWrap: false,
-              overflow: TextOverflow.visible,
-              textScaler: TextScaler.noScaling,
-              style: GoogleFonts.outfit(
-                fontSize: 72,
-                fontWeight: FontWeight.w400,
-                color: Colors.white,
-                height: 1.15,
+        Row(
+          children: [
+            item(false, AppIcons.timer, "ストップウォッチ"),
+            item(true, AppIcons.hourglassMedium, "タイマー"),
+          ],
+        ),
+        // 下の線：うすい線の上を、黒い線（半分の幅）がすべる
+        SizedBox(
+          height: 1.5,
+          child: Stack(
+            children: [
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(height: 0.5, color: HomeTone.line(context)),
               ),
-            ),
+              Align(
+                alignment: Alignment(position * 2 - 1, 0),
+                child: FractionallySizedBox(
+                  widthFactor: 0.5,
+                  child: Container(color: p.text),
+                ),
+              ),
+            ],
           ),
+        ),
       ],
     );
   }
 
-  // 見出しの右の、うすい白の札
-  Widget _badge({required List<Widget> children}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.tint(const Color(0x66103A66)),
-        borderRadius: BorderRadius.circular(20),
+  // 大きな時間。数字を1つずつ同じ幅のわくに入れて、動いてもゆれないようにする
+  // （Instagram・Threads と同じく、アプリ専用の字体は使わず、ふつうの字体の細め）
+  Widget _bigTime(String time) {
+    final color = context.pal.text;
+
+    // 読み上げでは、1文字ずつでなく「1時間23分45秒」とまとめて読む
+    final parts = time.split(':').map(int.tryParse).toList();
+    final label = parts.length == 3 && !parts.contains(null)
+        ? '${parts[0]}時間${parts[1]}分${parts[2]}秒'
+        : time;
+
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final char in time.split(''))
+            SizedBox(
+              width: char == ':' ? 18 : 40,
+              child: Text(
+                char,
+                textAlign: TextAlign.center,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textScaler: TextScaler.noScaling,
+                // 数字だけ Roboto の細字（スマホに入っている字。Android の Instagram と同じ）
+                // ・アプリ全体の数字も Roboto にそろえている（2026-12-11）
+                style: TextStyle(
+                  fontFamily: 'Roboto',
+                  fontSize: 66,
+                  fontWeight: FontWeight.w300,
+                  color: color,
+                  height: 1.05,
+                ),
+              ),
+            ),
+        ],
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 
-  // カードの下の点（今のカードは横長の青、もう片方は灰色）
-  Widget _pageDot(bool active) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      width: active ? 14 : 6,
-      height: 6,
+  // 小さな角丸の札
+  Widget _badge({required Color color, required List<Widget> children}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: active ? Colors.white : Colors.white.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(3),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.tint(const Color(0x66081F38)),
-            blurRadius: 4,
-          ),
-        ],
+        color: color,
+        borderRadius: BorderRadius.circular(6),
       ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 }

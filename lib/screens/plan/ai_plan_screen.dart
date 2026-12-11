@@ -14,6 +14,8 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/time_spans.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/ai_support/ai_chat_message.dart';
 import 'package:study_support_app/screens/ai_support/ai_consent.dart';
 import 'package:study_support_app/screens/plan/plan_widgets.dart';
@@ -128,7 +130,9 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         StudyPlan.aiRequest(
           userText: userText,
           test: widget.test,
-          items: _items,
+          // この試験のやることと、ほかの試験のやること（1日の合計を、むりなくするため）
+          items: _items.where((i) => i.planId == widget.test.id).toList(),
+          otherItems: _items.where((i) => i.planId != widget.test.id).toList(),
         ),
         history: history,
       );
@@ -158,7 +162,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     if (_applying) return;
     setState(() => _applying = true);
     try {
-      await StudyPlan.applyAiPlan(turn.plan, _items);
+      await StudyPlan.applyAiPlan(turn.plan, _items, planId: widget.test.id);
       if (!mounted) return;
       setState(() => turn.applied = true);
     } catch (e) {
@@ -176,18 +180,23 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.page,
+      backgroundColor: HomeTone.bg(context),
       appBar: AppBar(
-        backgroundColor: p.page,
+        titleSpacing: 0,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         elevation: 0,
         iconTheme: IconThemeData(color: p.text),
         title: Text(
           'AIと計画を立てる',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: p.text,
-            fontSize: 18,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -197,7 +206,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
           Expanded(
             child: ListView(
               controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              padding: const EdgeInsets.fromLTRB(17, 4, 17, 12),
               children: [
                 for (final turn in _turns) ..._turnWidgets(turn),
                 if (_loading)
@@ -213,7 +222,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                         const SizedBox(width: 10),
                         Text(
                           'AIが考えています…',
-                          style: TextStyle(fontSize: 13.5, color: p.secondary),
+                          style: TextStyle(fontSize: 13, color: p.secondary),
                         ),
                       ],
                     ),
@@ -237,74 +246,87 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         _Bubble(text: shown, isUser: m.isUser, isError: m.isError),
       if (turn.plan.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 8),
-          child: _PlanProposal(
-            plan: turn.plan,
-            applied: turn.applied,
-            busy: _applying,
-            onApply: () => _apply(turn),
-            onChange: () => _inputFocus.requestFocus(),
+          // 上の吹き出しと分かれるよう、すき間を広くとる
+          padding: const EdgeInsets.only(top: 12, bottom: 8),
+          child: Column(
+            children: [
+              const HairDivider(bleed: 0),
+              _PlanProposal(
+                plan: turn.plan,
+                applied: turn.applied,
+                busy: _applying,
+                onApply: () => _apply(turn),
+                onChange: () => _inputFocus.requestFocus(),
+              ),
+            ],
           ),
         ),
     ];
   }
 
   Widget _inputBar(AppPalette p) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 12, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _input,
-                focusNode: _inputFocus,
-                minLines: 1,
-                maxLines: 4,
-                maxLength: 500,
-                textInputAction: TextInputAction.newline,
-                style: TextStyle(fontSize: 15, color: p.text),
-                decoration: InputDecoration(
-                  hintText: '例：部活のある月・水は30分までにして',
-                  hintStyle: TextStyle(fontSize: 14, color: p.muted),
-                  counterText: '',
-                  filled: true,
-                  fillColor: p.card,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 13,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: p.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: p.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(
-                      color: AppColors.primary,
-                      width: 1.5,
+    // 入力の帯：地の色で、上に細い線（チャット・Q&Aと同じ形）
+    return Container(
+      decoration: BoxDecoration(
+        color: HomeTone.bg(context),
+        border: Border(
+          top: BorderSide(color: HomeTone.line(context), width: 0.5),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(17, 8, 12, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _input,
+                  focusNode: _inputFocus,
+                  minLines: 1,
+                  maxLines: 4,
+                  maxLength: 500,
+                  textInputAction: TextInputAction.newline,
+                  style: TextStyle(fontSize: 15, color: p.text),
+                  decoration: InputDecoration(
+                    hintText: '例：部活のある月・水は30分までにして',
+                    hintStyle: TextStyle(fontSize: 14, color: p.muted),
+                    counterText: '',
+                    filled: true,
+                    fillColor: HomeTone.fill(context),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 13,
+                    ),
+                    // 両はしが丸い形、枠線なし（検索欄・Instagram の入力欄と同じ）
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide.none,
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: '送る',
-              onPressed: _loading ? null : () => _send(_input.text),
-              icon: AppIcon(
-                AppIcons.paperPlaneRightFill,
-                size: 26,
-                color: _loading ? p.muted : AppColors.primaryInk,
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: '送る',
+                onPressed: _loading ? null : () => _send(_input.text),
+                icon: AppIcon(
+                  AppIcons.paperPlaneRightFill,
+                  size: 26,
+                  color: _loading ? p.muted : AppColors.primaryInk,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -329,18 +351,24 @@ class _Bubble extends StatelessWidget {
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(
           maxWidth: MediaQuery.of(context).size.width * 0.78,
         ),
+        // チャットの吹き出しと同じ形（角を1つだけ小さく丸めて「とがり」をつける）
         decoration: BoxDecoration(
-          color: isUser ? AppColors.primaryStrong : p.card,
-          borderRadius: BorderRadius.circular(18),
+          color: isUser ? AppColors.primary : HomeTone.fill(context),
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(isUser ? 20 : 6),
+            topRight: Radius.circular(isUser ? 6 : 20),
+            bottomLeft: const Radius.circular(20),
+            bottomRight: const Radius.circular(20),
+          ),
         ),
         child: SelectableText(
           text,
           style: TextStyle(
-            fontSize: 14.5,
+            fontSize: 14,
             height: 1.5,
             color: isUser
                 ? Colors.white
@@ -373,6 +401,7 @@ class _PlanProposal extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
 
+    // 案は、上下を細い線で区切る（上の線は呼ぶ側、下の線は PlanCard）
     return PlanCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -384,7 +413,7 @@ class _PlanProposal extends StatelessWidget {
               Text(
                 '新しい計画（案）',
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: p.text,
                 ),
@@ -402,31 +431,40 @@ class _PlanProposal extends StatelessWidget {
                     width: 86,
                     child: Text(
                       StudyPlan.shortLabel(item.date),
-                      style: TextStyle(fontSize: 13, color: p.secondary),
+                      style: TextStyle(fontSize: 14, color: p.secondary),
                     ),
                   ),
                   Expanded(
                     child: Text.rich(
                       TextSpan(
                         children: [
-                          TextSpan(
-                            text: '${item.subject}　',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                          if (item.subject.isNotEmpty)
+                            TextSpan(
+                              text: '${item.subject}　',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           TextSpan(text: item.title),
                         ],
                       ),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         height: 1.4,
                         color: p.text,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    StudyPlan.minutesLabel(item.minutes),
-                    style: TextStyle(fontSize: 13, color: p.secondary),
+                  Text.rich(
+                    TextSpan(
+                      children: timeSpans(
+                        StudyPlan.minutesLabel(item.minutes),
+                        color: p.secondary,
+                        numberSize: 14,
+                        unitSize: 12,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -460,16 +498,18 @@ class _PlanProposal extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: busy ? null : onApply,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryStrong,
+                        backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        shape: const StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       child: const Text(
                         'この計画にする',
                         style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -482,16 +522,18 @@ class _PlanProposal extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: onChange,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: p.primarySoft,
-                        foregroundColor: AppColors.primaryInk,
+                        backgroundColor: HomeTone.fill(context),
+                        foregroundColor: context.pal.text,
                         elevation: 0,
-                        shape: const StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       child: const Text(
                         'もう少し変える',
                         style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),

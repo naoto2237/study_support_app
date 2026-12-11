@@ -16,6 +16,7 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/services/session_cleanup.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/main.dart'; // main.dart の isDarkModeNotifier を使う
@@ -174,11 +175,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
-            backgroundColor: p.card,
+            backgroundColor: HomeTone.bg(context),
             surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
             title: Text(
               '先に Google と連携してください',
               style: TextStyle(
@@ -191,7 +189,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'Google と連携していないため、今ログアウトすると、'
               'このアカウントには二度と戻れません。\n'
               '連携すると、「Google で続ける」から、いつでも戻れます。',
-              style: TextStyle(color: p.secondary, fontSize: 14, height: 1.5),
+              style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
             ),
             actions: [
               TextButton(
@@ -221,11 +219,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
           title: Text(
             'ログアウトしますか？',
             style: TextStyle(
@@ -236,7 +231,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           content: Text(
             'もう一度使うときは、はじめの画面の「Google で続ける」から戻れます。',
-            style: TextStyle(color: p.secondary, fontSize: 14, height: 1.5),
+            style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
           ),
           actions: [
             TextButton(
@@ -265,14 +260,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
           content: Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 22,
                 height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: AppColors.primary,
+                ),
               ),
               const SizedBox(width: 16),
               Text(
@@ -379,11 +377,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             final matched = normalize(controller.text) == normalize(myUserId);
 
             return AlertDialog(
-              backgroundColor: p.card,
+              backgroundColor: HomeTone.bg(context),
               surfaceTintColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
               title: Text(
                 'アカウントを削除',
                 style: TextStyle(
@@ -399,11 +394,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(
                     '学習記録・友達・チャット・AIの履歴・作ったルームなど、'
                     'すべてのデータが消えます。消したデータは、元に戻せません。',
-                    style: TextStyle(
-                      color: p.secondary,
-                      fontSize: 13.5,
-                      height: 1.5,
-                    ),
+                    style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
                   ),
                   const SizedBox(height: 14),
                   Text(
@@ -411,7 +402,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     '確かめのため、あなたのユーザーIDを入れてください',
                     style: TextStyle(
                       color: p.text,
-                      fontSize: 13.5,
+                      fontSize: 13,
                       height: 1.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -441,10 +432,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       // 「@」のすぐ右から文字が始まるよう、左の余白は小さく
                       contentPadding: const EdgeInsets.fromLTRB(2, 15, 18, 15),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(appFieldRadius),
-                        borderSide: BorderSide(color: _red, width: 1.5),
-                      ),
                     ),
                   ),
                 ],
@@ -533,7 +520,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _iconBox(IconData icon, {Color? color}) {
     return SizedBox(
       width: 28,
-      child: AppIcon(icon, size: 24, color: color ?? AppColors.primary),
+      child: AppIcon(icon, size: 24, color: color ?? context.pal.text),
     );
   }
 
@@ -543,9 +530,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Text(
         title,
         style: TextStyle(
-          color: context.pal.text,
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
+          color: context.pal.secondary,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -581,17 +568,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      color: color ?? p.text,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(color: color ?? p.text, fontSize: 16),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: TextStyle(color: p.secondary, fontSize: 12.5),
+                      style: TextStyle(color: p.secondary, fontSize: 13),
                     ),
                   ],
                 ],
@@ -625,10 +608,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickThemeColor() async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: context.pal.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      backgroundColor: HomeTone.bg(context),
+      // ほかの下から出る画面と同じく、上につまみを出す
+      showDragHandle: true,
       builder: (sheetContext) {
         return ValueListenableBuilder<ThemeColor>(
           valueListenable: AppColors.choice,
@@ -637,7 +619,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             return SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(17, 24, 17, 24),
+                padding: const EdgeInsets.fromLTRB(17, 0, 17, 24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,14 +628,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'テーマの色',
                       style: TextStyle(
                         color: p.text,
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'ボタン・選んでいるタブ・グラフ・ホームの景色の色が変わります',
-                      style: TextStyle(color: p.secondary, fontSize: 13),
+                      style: TextStyle(color: p.secondary, fontSize: 14),
                     ),
                     const SizedBox(height: 20),
                     // 1段に3つずつ、同じ幅で並べる（小さいスマホでも、ばらばらにならない）
@@ -754,9 +736,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       activeTrackColor: AppColors.primary,
       // オフのときは、うすい灰色の面に白い丸（枠は出さない）
       inactiveThumbColor: Colors.white,
-      inactiveTrackColor: context.pal.isDark
-          ? Colors.white24
-          : const Color(0xFFC9D0D8),
+      inactiveTrackColor: HomeTone.ringOff(context),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     );
   }
@@ -774,23 +754,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final p = context.pal;
 
         return Scaffold(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           appBar: AppBar(
-            // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
             titleSpacing: 0,
             title: Text(
               '設定',
+              // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.3),
               style: TextStyle(
                 color: p.text,
-                fontSize: 19,
+                fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            centerTitle: false,
             elevation: 0,
             scrolledUnderElevation: 0,
             surfaceTintColor: Colors.transparent,
-            backgroundColor: p.card,
+            backgroundColor: HomeTone.bg(context),
             iconTheme: IconThemeData(color: p.text),
           ),
           body: ListView(
@@ -879,7 +861,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ]),
 
-              const SizedBox(height: 26),
+              // まとまりの間は、太い灰色の帯（Instagram の設定と同じ）
+              const SizedBox(height: 12),
+              const SectionBand(bleed: 0),
+              const SizedBox(height: 18),
 
               // ------------------------------------------
               // アプリについて
@@ -919,7 +904,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ]),
 
-              const SizedBox(height: 26),
+              // まとまりの間は、太い灰色の帯（Instagram の設定と同じ）
+              const SizedBox(height: 12),
+              const SectionBand(bleed: 0),
+              const SizedBox(height: 18),
 
               // ------------------------------------------
               // アカウント

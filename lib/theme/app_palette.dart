@@ -58,9 +58,11 @@ class AppPalette {
     page: AppColors.background,
     card: Colors.white,
     field: AppColors.background,
-    text: Colors.black87,
-    secondary: Colors.black54,
-    muted: Colors.black54,
+    // 字の色は Instagram（明るい画面）に合わせる（2026-12-12）
+    // ・本文はほぼ黒、うすい字は少し青みのある濃い灰色（白の上で読みやすい）
+    text: Color(0xFF0C1014),
+    secondary: Color(0xFF696F77),
+    muted: Color(0xFF696F77),
     border: AppColors.border,
     divider: AppColors.divider,
     primarySoft: AppColors.primarySoft,
@@ -72,9 +74,10 @@ class AppPalette {
     page: Color(0xFF121212),
     card: Color(0xFF1E1E1E),
     field: Color(0xFF2A2A2A),
-    text: Colors.white,
-    secondary: Colors.white70,
-    muted: Colors.white60,
+    // 字の色は Instagram（ダークモード）に合わせる（2026-12-12）
+    text: Color(0xFFF8F9F9),
+    secondary: Color(0xFFA3AAB3),
+    muted: Color(0xFFA3AAB3),
     border: Colors.white12,
     divider: Colors.white12,
     primarySoft: AppColors.tint(const Color(0x2E2C86D4)),

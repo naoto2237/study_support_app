@@ -4,16 +4,19 @@
 // 主なクラス: TutorialSample
 // 使う場所: tutorial_screen.dart
 // ・本物の画面と同じ色・形で、見本のデータを出す（通信はしない。押しても動かない）
-// ・下のバーは、その画面のタブだけ青くする（どのタブかがわかるように）
+// ・2026-12-12：今の Instagram 寄りの画面に合わせて描きなおした
+//   （白い面・細い線の区切り・灰色のボタン。前の青いカードの見本はやめた）
+// ・下のバーは本物と同じく、アイコンだけ。その画面のタブだけ、ぬりつぶしのアイコン
 // ・本物の画面の見た目を大きく変えたら、ここも合わせる
 // ======================================================================
 
-import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:study_support_app/screens/home/home_city_sky.dart';
 import 'package:study_support_app/theme/app_colors.dart';
+import 'package:study_support_app/theme/app_icons.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/home_tone.dart';
+import 'package:study_support_app/theme/story_ring.dart';
 import 'package:study_support_app/theme/time_spans.dart';
 
 class TutorialSample extends StatelessWidget {
@@ -26,12 +29,15 @@ class TutorialSample extends StatelessWidget {
   static const double _width = 360;
   static const double _height = 560;
 
+  // 画面の左右の余白（本物と同じ17）
+  static const double _side = 17;
+
   static const _tabs = [
-    (AppIcons.house, AppIcons.houseFill, 'ホーム'),
-    (AppIcons.calendarBlank, AppIcons.calendarBlankFill, '学習計画'),
-    (AppIcons.usersThree, AppIcons.usersThreeFill, 'Link'),
-    (AppIcons.chartBar, AppIcons.chartBarFill, '学習記録'),
-    (AppIcons.user, AppIcons.userFill, 'マイページ'),
+    (AppIcons.house, AppIcons.houseFill),
+    (AppIcons.calendarBlank, AppIcons.calendarBlankFill),
+    (AppIcons.usersThree, AppIcons.usersThreeFill),
+    (AppIcons.chartBar, AppIcons.chartBarFill),
+    (AppIcons.user, AppIcons.userFill),
   ];
 
   @override
@@ -47,15 +53,13 @@ class TutorialSample extends StatelessWidget {
               width: _width,
               height: _height,
               clipBehavior: Clip.antiAlias,
+              // スマホのふち（細い灰色の線）
               foregroundDecoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(36),
-                border: Border.all(
-                  color: p.isDark ? Colors.white24 : AppColors.primaryTrack,
-                  width: 4,
-                ),
+                border: Border.all(color: HomeTone.ringOff(context), width: 3),
               ),
               decoration: BoxDecoration(
-                color: p.card,
+                color: HomeTone.bg(context),
                 borderRadius: BorderRadius.circular(36),
               ),
               child: Column(
@@ -65,11 +69,14 @@ class TutorialSample extends StatelessWidget {
                       child: OverflowBox(
                         alignment: Alignment.topCenter,
                         maxHeight: double.infinity,
-                        child: _screen(p),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: _screen(context, p),
+                        ),
                       ),
                     ),
                   ),
-                  _bar(p),
+                  _bar(context, p),
                 ],
               ),
             ),
@@ -79,43 +86,31 @@ class TutorialSample extends StatelessWidget {
     );
   }
 
-  // 下のバー
-  Widget _bar(AppPalette p) {
+  // 下のバー（本物と同じ：アイコンだけ・黒・上にうすい影）
+  Widget _bar(BuildContext context, AppPalette p) {
     return Container(
-      height: 70,
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+      height: 54,
+      padding: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
-        color: p.card,
-        border: Border(top: BorderSide(color: p.border)),
+        color: HomeTone.bg(context),
+        boxShadow: [
+          BoxShadow(
+            color: p.isDark ? const Color(0x66000000) : const Color(0x12000000),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          for (final (i, (icon, selectedIcon, label)) in _tabs.indexed)
+          for (final (i, (icon, selectedIcon)) in _tabs.indexed)
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    i == tab ? selectedIcon : icon,
-                    size: 26,
-                    color: i == tab
-                        ? AppColors.navSelected
-                        : AppColors.navUnselectedIcon,
-                  ),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: i == tab ? FontWeight.bold : null,
-                      color: i == tab
-                          ? AppColors.navSelected
-                          : AppColors.navUnselectedText,
-                    ),
-                  ),
-                ],
+              child: Center(
+                child: AppIcon(
+                  i == tab ? selectedIcon : icon,
+                  size: 27,
+                  color: p.text,
+                ),
               ),
             ),
         ],
@@ -123,57 +118,97 @@ class TutorialSample extends StatelessWidget {
     );
   }
 
-  Widget _screen(AppPalette p) => switch (tab) {
-    0 => _home(p),
-    1 => _plan(p),
-    2 => _link(p),
-    3 => _record(p),
-    _ => _mypage(p),
+  Widget _screen(BuildContext context, AppPalette p) => switch (tab) {
+    0 => _home(context, p),
+    1 => _plan(context, p),
+    2 => _link(context, p),
+    3 => _record(context, p),
+    _ => _mypage(context, p),
   };
 
-  // 上に画面の名前がある画面
-  Widget _page(
-    AppPalette p,
-    String title,
-    List<IconData> icons,
-    List<Widget> children,
-  ) {
+  // ---------------- 共通の部品 ----------------
+
+  // 上の帯（左に画面の名前、右に線のアイコン）
+  Widget _top(AppPalette p, String title, List<IconData> icons) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(_side, 4, _side, 14),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                    color: p.text,
-                  ),
-                ),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+                color: p.text,
               ),
-              for (final icon in icons)
-                Padding(
-                  padding: const EdgeInsets.only(left: 18),
-                  child: AppIcon(icon, size: 25, color: p.text),
-                ),
-            ],
+            ),
           ),
-          const SizedBox(height: 16),
-          ...children,
+          for (final icon in icons)
+            Padding(
+              padding: const EdgeInsets.only(left: 20),
+              child: AppIcon(icon, size: 25, color: p.text),
+            ),
         ],
       ),
     );
   }
 
-  static const _white = TextStyle(
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: FontWeight.w600,
+  // 見出し（16・太字）
+  Widget _heading(AppPalette p, String text, {String? more}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_side, 0, _side, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: p.text,
+              ),
+            ),
+          ),
+          if (more != null)
+            Text(
+              more,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryInk,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // まとまりの間の、太い灰色の帯
+  Widget _band(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    child: Container(height: 8, color: HomeTone.fill(context)),
   );
+
+  // 細い区切り線
+  Widget _line(BuildContext context, {double indent = _side}) => Container(
+    margin: EdgeInsets.only(left: indent, right: _side),
+    height: 0.5,
+    color: HomeTone.line(context),
+  );
+
+  // 数字と、下の小さな名前（マイページ・計画の数字の形）
+  Widget _stat(AppPalette p, String value, String label, {double size = 18}) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _time(value, p.text, size, 12),
+          Text(label, style: TextStyle(fontSize: 13, color: p.secondary)),
+        ],
+      ),
+    );
+  }
 
   Widget _time(String text, Color color, double size, double unit) => Text.rich(
     TextSpan(
@@ -181,184 +216,171 @@ class TutorialSample extends StatelessWidget {
     ),
   );
 
-  // 青いカード
-  Widget _blueCard(List<Widget> children, {Color? color}) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: color ?? AppColors.primary,
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    ),
-  );
+  // ボタン（filled：青。ちがうときは灰色の面に黒い字）
+  Widget _button(
+    BuildContext context,
+    AppPalette p,
+    String text, {
+    IconData? icon,
+    bool filled = false,
+    double height = 36,
+  }) {
+    final fg = filled ? Colors.white : p.text;
+    return Container(
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: filled ? AppColors.primary : HomeTone.fill(context),
+        borderRadius: BorderRadius.circular(height >= 44 ? 10 : 8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            AppIcon(icon, size: 18, color: fg),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   // ---------------- ホーム ----------------
-  Widget _home(AppPalette p) {
+  Widget _home(BuildContext context, AppPalette p) {
+    Widget subject(IconData icon, Color color, String name, bool active) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 14),
+        child: Column(
+          children: [
+            StoryRing(
+              size: 56,
+              active: active,
+              child: ColoredBox(
+                color: HomeTone.fill(context),
+                child: Center(child: AppIcon(icon, size: 24, color: color)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(name, style: TextStyle(fontSize: 12, color: p.text)),
+          ],
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _top(p, '12月8日(火)', const [
+          AppIcons.image,
+          AppIcons.chatCircle,
+          AppIcons.bell,
+        ]),
+        // 景色（横いっぱい・横長 1.91:1。上には字を重ねない）
         SizedBox(
-          height: 404,
-          child: Stack(
-            fit: StackFit.expand,
+          height: _width / 1.91,
+          child: HomeCitySky(
+            progress: 0.6,
+            // いつ見ても、灯りのきれいな夜
+            now: DateTime(2026, 1, 1, 20),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        // 教科の丸
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
             children: [
-              HomeCitySky(
-                progress: 0.6,
-                // いつ見ても、灯りのきれいな夜
-                now: DateTime(2026, 1, 1, 20),
-                child: const SizedBox.expand(),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '12月8日(火)',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        AppIcon(AppIcons.image, size: 25, color: Colors.white),
-                        SizedBox(width: 18),
-                        AppIcon(
-                          AppIcons.chatCircle,
-                          size: 25,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 18),
-                        AppIcon(AppIcons.bell, size: 25, color: Colors.white),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _skyChip(
-                        AppIcons.bookOpen,
-                        '教科をえらぶ',
-                        end: AppIcons.caretDown,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.tint(const Color(0x66103A66)),
-                          borderRadius: BorderRadius.circular(21),
-                        ),
-                        padding: const EdgeInsets.all(3),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _skyChip(
-                              AppIcons.timer,
-                              'ストップウォッチ',
-                              selected: true,
-                            ),
-                            _skyChip(
-                              AppIcons.hourglassMedium,
-                              'タイマー',
-                              flat: true,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '00:25:30',
-                        style: GoogleFonts.outfit(
-                          color: Colors.white,
-                          fontSize: 66,
-                          height: 1.15,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(29),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                AppIcon(
-                                  AppIcons.playFill,
-                                  color: AppColors.primary,
-                                  size: 28,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  '開始',
-                                  style: TextStyle(
-                                    color: AppColors.primaryInk,
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        CircleAvatar(
-                          radius: 27,
-                          backgroundColor: AppColors.tint(
-                            const Color(0x99103A66),
-                          ),
-                          child: AppIcon(
-                            AppIcons.arrowClockwise,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              subject(AppIcons.calculator, AppColors.primary, '数学', true),
+              subject(AppIcons.translate, AppColors.primary, '英語', false),
+              subject(AppIcons.bookOpen, AppColors.primary, '国語', false),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '今日の学習時間',
-                      style: TextStyle(fontSize: 13, color: p.secondary),
+        const SizedBox(height: 4),
+        // ストップウォッチ／タイマーの切りかえ（えらんだ方の下に黒い線）
+        Row(
+          children: [
+            for (final (i, (icon, name)) in const [
+              (AppIcons.timer, 'ストップウォッチ'),
+              (AppIcons.hourglassMedium, 'タイマー'),
+            ].indexed)
+              Expanded(
+                child: Container(
+                  height: 40,
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: i == 0
+                          ? BorderSide(color: p.text, width: 1.5)
+                          : BorderSide(
+                              color: HomeTone.line(context),
+                              width: 0.5,
+                            ),
                     ),
                   ),
-                  _time('1時間12分', p.text, 26, 13),
-                ],
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AppIcon(icon, size: 17, color: i == 0 ? p.text : p.muted),
+                      const SizedBox(width: 5),
+                      Text(
+                        name,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: i == 0 ? p.text : p.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: 0.6,
-                  minHeight: 8,
-                  color: AppColors.primary,
-                  backgroundColor: p.isDark
-                      ? Colors.grey.shade800
-                      : AppColors.primaryTrack,
+          ],
+        ),
+        Center(
+          child: Text(
+            '00:25:30',
+            style: TextStyle(
+              fontFamily: 'Roboto',
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: p.text,
+              fontSize: 60,
+              // 本物のホームのタイマーと同じ細字
+              fontWeight: FontWeight.w300,
+              height: 1.3,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
+            children: [
+              Expanded(
+                child: _button(
+                  context,
+                  p,
+                  '開始',
+                  icon: AppIcons.play,
+                  filled: true,
+                  height: 44,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _button(
+                  context,
+                  p,
+                  'リセット',
+                  icon: AppIcons.arrowClockwise,
+                  height: 44,
                 ),
               ),
             ],
@@ -368,50 +390,11 @@ class TutorialSample extends StatelessWidget {
     );
   }
 
-  // 空の上の小さな札
-  Widget _skyChip(
-    IconData icon,
-    String text, {
-    IconData? end,
-    bool selected = false,
-    bool flat = false,
-  }) {
-    final color = selected ? AppColors.primaryDeep : Colors.white;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: selected
-            ? Colors.white
-            : (flat
-                  ? Colors.transparent
-                  : AppColors.tint(const Color(0x66103A66))),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(icon, size: 16, color: color),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          if (end != null) AppIcon(end, size: 18, color: color),
-        ],
-      ),
-    );
-  }
-
   // ---------------- 学習計画 ----------------
-  Widget _plan(AppPalette p) {
+  Widget _plan(BuildContext context, AppPalette p) {
     Widget row(bool done, String subject, String title, String time) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 7),
         child: Row(
           children: [
             done
@@ -423,9 +406,13 @@ class TutorialSample extends StatelessWidget {
                 : Container(
                     width: 20,
                     height: 20,
+                    margin: const EdgeInsets.all(1),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: p.muted, width: 1.6),
+                      border: Border.all(
+                        color: HomeTone.ringOff(context),
+                        width: 1.5,
+                      ),
                     ),
                   ),
             const SizedBox(width: 12),
@@ -433,86 +420,89 @@ class TutorialSample extends StatelessWidget {
               child: Text(
                 '$subject　$title',
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 14,
                   color: done ? p.muted : p.text,
                   decoration: done ? TextDecoration.lineThrough : null,
                   decorationColor: p.muted,
                 ),
               ),
             ),
-            Text(time, style: TextStyle(fontSize: 13, color: p.secondary)),
+            _time(time, p.secondary, 14, 12),
           ],
         ),
       );
     }
 
-    return _page(
-      p,
-      '学習計画',
-      const [AppIcons.chatCircle, AppIcons.bell],
-      [
-        _blueCard([
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _top(p, '学習計画', const [
+          AppIcons.plus,
+          AppIcons.chatCircle,
+          AppIcons.bell,
+        ]),
+        // 試験（赤い旗と名前・日にち）
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
             children: [
-              AppIcon(AppIcons.flag, size: 19, color: Colors.white),
-              const SizedBox(width: 6),
-              const Text('期末テスト・12月22日（火）', style: _white),
+              AppIcon(AppIcons.flag, size: 22, color: AppColors.red),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '期末テスト',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: p.text,
+                    ),
+                  ),
+                  Text(
+                    '12月22日（火）',
+                    style: TextStyle(fontSize: 14, color: p.secondary),
+                  ),
+                ],
+              ),
             ],
           ),
-          const Text(
-            'あと12日',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 30,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: 0.4,
-              minHeight: 8,
-              color: Colors.white,
-              backgroundColor: AppColors.primaryStrongDeep,
-            ),
-          ),
-        ], color: AppColors.primaryStrong),
-        const SizedBox(height: 18),
-        Text(
-          '今日のやること',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: p.text,
+        ),
+        const SizedBox(height: 14),
+        // 数字3つ
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
+            children: [
+              _stat(p, 'あと12日', '試験まで', size: 20),
+              _stat(p, '40%', 'できた分', size: 20),
+              _stat(p, '1時間40分', '今日のやること', size: 20),
+            ],
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: _button(context, p, '試験を編集'),
+        ),
+        const SizedBox(height: 16),
+        _line(context, indent: 0),
+        const SizedBox(height: 14),
+        _heading(p, '今日のやること'),
         row(true, '数学', '問題集 p.24〜30', '40分'),
         row(false, '英語', '単語 301〜400', '30分'),
         row(false, '理科', 'ワーク 3章', '30分'),
+        const SizedBox(height: 10),
+        _line(context, indent: 0),
         const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            color: p.primarySoft,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            children: [
-              AppIcon(AppIcons.sparkle, size: 24, color: AppColors.primaryInk),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'AIに計画を立てなおしてもらう',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryInk,
-                  ),
-                ),
-              ),
-            ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: _button(
+            context,
+            p,
+            'AIで立てなおす',
+            icon: AppIcons.sparkle,
+            height: 44,
           ),
         ),
       ],
@@ -520,119 +510,157 @@ class TutorialSample extends StatelessWidget {
   }
 
   // ---------------- Link ----------------
-  Widget _link(AppPalette p) {
-    Widget tile(IconData icon, Color color, String title, String sub) {
+  Widget _link(BuildContext context, AppPalette p) {
+    // 入り口（白い面に細い線のふち）
+    Widget door(IconData icon, Color color, String title, String sub) {
       return Expanded(
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: p.primarySoft,
-            borderRadius: BorderRadius.circular(24),
+            color: HomeTone.bg(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: HomeTone.line(context)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppIcon(icon, size: 30, color: color),
+              AppIcon(icon, size: 28, color: color),
               const SizedBox(height: 10),
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 19,
+                  fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: p.text,
                 ),
               ),
-              Text(sub, style: TextStyle(fontSize: 12.5, color: p.secondary)),
+              Text(sub, style: TextStyle(fontSize: 13, color: p.secondary)),
             ],
           ),
         ),
       );
     }
 
-    return _page(
-      p,
-      'Link',
-      const [AppIcons.chatCircle, AppIcons.bell],
-      [
-        _blueCard([
-          const Text(
-            '一緒に学ぶ\n仲間を見つけよう',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              height: 1.35,
-              fontWeight: FontWeight.bold,
-            ),
+    Widget question(String title, String name, String count, bool open) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: _side),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
           ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(28),
-            ),
-            child: Row(
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                AppIcon(AppIcons.userFocus, color: AppColors.primary, size: 22),
-                SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'ユーザー検索',
+                    '5分前',
+                    style: TextStyle(fontSize: 12, color: p.muted),
+                  ),
+                ),
+                if (open)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: HomeTone.fill(context),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '回答募集中',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: p.isDark
+                            ? AppColors.orange
+                            : const Color(0xFFA2500E),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: p.text,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
                     style: TextStyle(
-                      color: AppColors.primaryDeep,
-                      fontSize: 15,
+                      fontSize: 13,
                       fontWeight: FontWeight.bold,
+                      color: p.secondary,
                     ),
                   ),
                 ),
-                AppIcon(
-                  AppIcons.arrowRight,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
+                AppIcon(AppIcons.chatCircle, size: 16, color: p.muted),
+                const SizedBox(width: 4),
+                Text(count, style: TextStyle(fontSize: 13, color: p.secondary)),
               ],
             ),
-          ),
-        ]),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            tile(AppIcons.question, AppColors.orange, 'Q&A', '疑問を解決する'),
-            const SizedBox(width: 14),
-            tile(AppIcons.usersThree, AppColors.green, 'ルーム', '仲間と交流する'),
           ],
         ),
-        const SizedBox(height: 18),
-        Text(
-          '新しい質問',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: p.text,
-          ),
-        ),
-        const SizedBox(height: 8),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _top(p, 'Link', const [AppIcons.chatCircle, AppIcons.bell]),
+        // 検索欄（両はしが丸い灰色の面）
         Container(
-          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.symmetric(horizontal: _side),
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: p.field,
-            borderRadius: BorderRadius.circular(24),
+            color: HomeTone.fill(context),
+            borderRadius: BorderRadius.circular(30),
           ),
-          child: Text(
-            '英単語を覚えるコツは？',
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.bold,
-              color: p.text,
-            ),
+          child: Row(
+            children: [
+              AppIcon(AppIcons.magnifyingGlass, size: 19, color: p.text),
+              const SizedBox(width: 8),
+              Text(
+                '名前やユーザーIDで探す',
+                style: TextStyle(fontSize: 14, color: p.muted),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
+            children: [
+              door(AppIcons.usersThree, AppColors.green, 'ルーム', '仲間と勉強する'),
+              const SizedBox(width: 10),
+              door(AppIcons.question, AppColors.orange, 'Q&A', '疑問を解決する'),
+            ],
+          ),
+        ),
+        _band(context),
+        _heading(p, '新しい質問', more: 'すべて見る'),
+        question('英単語を覚えるコツは？', 'ゆうき', '3', false),
+        question('二次関数の最大値の求め方', 'さくら', '0', true),
       ],
     );
   }
 
   // ---------------- 学習記録 ----------------
-  Widget _record(AppPalette p) {
+  Widget _record(BuildContext context, AppPalette p) {
     const bars = [
       ('月', 0.45),
       ('火', 0.7),
@@ -640,247 +668,215 @@ class TutorialSample extends StatelessWidget {
       ('木', 0.85),
       ('金', 0.6),
       ('土', 1.0),
-      ('日', 0.5),
+      ('日', 0.0),
     ];
 
-    Widget item(String label, String value) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: _white),
-          _time(value, Colors.white, 20, 12),
-        ],
-      ),
-    );
-
-    return _page(
-      p,
-      '学習記録',
-      const [AppIcons.chatCircle, AppIcons.bell],
-      [
-        _switch(
-          const ['自分の記録', '他の人と比較'],
-          p.primarySoft,
-          AppColors.primaryStrong,
-          Colors.white,
-          p.primaryText,
-        ),
-        const SizedBox(height: 12),
-        _blueCard(color: AppColors.primaryStrong, [
-          _switch(
-            const ['週', '月', '年'],
-            AppColors.primaryStrongDeep,
-            Colors.white,
-            AppColors.primaryStrongDeep,
-            Colors.white,
-          ),
-          const SizedBox(height: 10),
-          const Text('今週の学習時間', style: _white),
-          _time('12時間40分', Colors.white, 38, 17),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              item('1日の平均', '1時間48分'),
-              const SizedBox(width: 10),
-              item('目標達成', '4日'),
-            ],
-          ),
-        ]),
-        const SizedBox(height: 18),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _top(p, '学習記録', const [AppIcons.chatCircle, AppIcons.bell]),
+        // 「自分の記録」「他の人と比較」のタブ（えらんだ方の下に黒い線）
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            for (final (day, value) in bars)
-              Column(
-                children: [
-                  Container(
-                    width: 26,
-                    height: 110,
-                    alignment: Alignment.bottomCenter,
-                    decoration: BoxDecoration(
-                      color: p.primarySoft,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: FractionallySizedBox(
-                      heightFactor: value,
-                      widthFactor: 1,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [
-                              AppColors.primaryDeep,
-                              AppColors.primaryLight,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+            for (final (i, name) in const ['自分の記録', '他の人と比較'].indexed)
+              Expanded(
+                child: Container(
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: i == 0
+                          ? BorderSide(color: p.text, width: 1.5)
+                          : BorderSide(
+                              color: HomeTone.line(context),
+                              width: 0.5,
+                            ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(day, style: TextStyle(fontSize: 13, color: p.secondary)),
-                ],
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: i == 0 ? p.text : p.muted,
+                    ),
+                  ),
+                ),
               ),
           ],
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('今週の合計', style: TextStyle(fontSize: 14, color: p.secondary)),
+              _time('12時間40分', p.text, 40, 18),
+            ],
+          ),
+        ),
+        _band(context),
+        _heading(p, '毎日の時間'),
+        const SizedBox(height: 8),
+        // 棒グラフ（今日だけ濃い青）
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side + 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, (day, value)) in bars.indexed)
+                Column(
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24 + 96 * value,
+                      decoration: BoxDecoration(
+                        // 今日だけ濃い青、ほかはうすい青（本物と同じ）
+                        color: i == 5
+                            ? AppColors.primary
+                            : AppColors.primary.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      day,
+                      style: TextStyle(fontSize: 12, color: p.secondary),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  // 横にならんだ切りかえ（いちばん左をえらんでいる）
-  Widget _switch(
-    List<String> names,
-    Color base,
-    Color on,
-    Color onText,
-    Color offText,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: base,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          for (final (i, name) in names.indexed)
-            Expanded(
-              child: Container(
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                decoration: BoxDecoration(
-                  color: i == 0 ? on : Colors.transparent,
-                  borderRadius: BorderRadius.circular(17),
-                ),
-                child: Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: i == 0 ? onText : offText,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   // ---------------- マイページ ----------------
-  Widget _mypage(AppPalette p) {
-    Widget stat(String count, String label) => Expanded(
-      child: Column(
-        children: [
-          Text(
-            count,
-            style: GoogleFonts.outfit(
-              color: Colors.white,
-              fontSize: 24,
-              height: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Text(label, style: _white),
-        ],
-      ),
-    );
-
+  Widget _mypage(BuildContext context, AppPalette p) {
     Widget row(IconData icon, Color color, String title, String value) {
       return Padding(
-        padding: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.fromLTRB(_side, 8, _side, 8),
         child: Row(
           children: [
             SizedBox(width: 28, child: AppIcon(icon, size: 24, color: color)),
             const SizedBox(width: 14),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: TextStyle(fontSize: 12.5, color: p.muted)),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: p.text,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 13, color: p.secondary),
                   ),
-                ),
-              ],
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: p.text,
+                    ),
+                  ),
+                ],
+              ),
             ),
+            AppIcon(AppIcons.caretRight, size: 20, color: p.muted),
           ],
         ),
       );
     }
 
-    return _page(
-      p,
-      'マイページ',
-      const [AppIcons.gearSix],
-      [
-        _blueCard([
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _top(p, 'マイページ', const [AppIcons.gearSix]),
+        // 左に写真、右に名前・ID・数字（本物と同じ形）
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
             children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: Colors.white,
-                child: CircleAvatar(
-                  radius: 33,
-                  backgroundColor: AppColors.primarySoft,
-                  child: NoPhotoMark(diameter: 66),
+              Container(
+                width: 76,
+                height: 76,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: HomeTone.fill(context),
                 ),
+                child: const NoPhotoMark(diameter: 76),
               ),
-              SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'あなたの名前',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'あなたの名前',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: p.text,
+                      ),
+                    ),
+                    Text(
+                      '@your_id',
+                      style: TextStyle(fontSize: 11, color: p.secondary),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (final (n, label) in [
+                          ('8', '友達'),
+                          ('24', '応援'),
+                          ('15', '目標達成'),
+                        ])
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Text(
+                                  n,
+                                  style: TextStyle(
+                                    fontFamily: 'Roboto',
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.text,
+                                  ),
+                                ),
+                                Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: p.secondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.primaryDeep,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [stat('8', '友達'), stat('24', '応援'), stat('15', '目標達成')],
-            ),
-          ),
-        ]),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            for (final (i, text) in const ['プロフィール分析', 'プロフィール編集'].indexed)
-              Expanded(
-                child: Container(
-                  margin: EdgeInsets.only(left: i == 0 ? 0 : 10),
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: p.primarySoft,
-                    borderRadius: BorderRadius.circular(23),
-                  ),
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.bold,
-                      color: p.primaryText,
-                    ),
-                  ),
-                ),
-              ),
-          ],
         ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
+            children: [
+              Expanded(child: _button(context, p, 'プロフィール分析')),
+              const SizedBox(width: 8),
+              Expanded(child: _button(context, p, 'プロフィール編集')),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _line(context, indent: 0),
+        const SizedBox(height: 14),
+        _heading(p, 'プロフィール'),
         row(AppIcons.graduationCap, AppColors.primary, '学年・職種', '高校2年生'),
         row(AppIcons.flag, AppColors.red, '学習目標', '大学受験'),
       ],

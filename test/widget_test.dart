@@ -104,8 +104,8 @@ void main() {
       expect(ProfileOptions.roomTagsOf({'title': 'タグなし'}), isEmpty);
     });
 
-    test('教科は「その他」で終わり、同じものが2回ない', () {
-      expect(ProfileOptions.subjects.last, 'その他');
+    test('教科に「その他」がなく、同じものが2回ない', () {
+      expect(ProfileOptions.subjects, isNot(contains('その他')));
       expect(
         ProfileOptions.subjects.toSet().length,
         ProfileOptions.subjects.length,
@@ -135,7 +135,7 @@ void main() {
       );
     });
 
-    testWidgets('「指定なし」は、多くてもいちばん後ろ', (tester) async {
+    testWidgets('「指定なし」も、時間の多い順に並ぶ', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -151,9 +151,10 @@ void main() {
         ),
       );
 
+      // 指定なし（50分）のほうが多いので、英語（16分）より前
       expect(
-        tester.getTopLeft(find.text('英語 16分40秒')).dx,
-        lessThan(tester.getTopLeft(find.text('指定なし 50分0秒')).dx),
+        tester.getTopLeft(find.text('指定なし 50分0秒')).dx,
+        lessThan(tester.getTopLeft(find.text('英語 16分40秒')).dx),
       );
     });
 
@@ -282,7 +283,8 @@ void main() {
 
       expect(find.text('まだ友達がいません'), findsOneWidget);
       expect(find.text('友達になると、ここに表示されます'), findsOneWidget);
-      expect(find.byIcon(Icons.people_outline_rounded), findsOneWidget);
+      // Instagram と同じく、アイコンは出さない（2026-12-12）
+      expect(find.byIcon(Icons.people_outline_rounded), findsNothing);
     });
 
     testWidgets('暗い画面でも、文が出る', (tester) async {

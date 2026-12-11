@@ -8,7 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
-import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 
 import 'package:study_support_app/screens/start/welcome_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -38,7 +38,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
       body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
     );
   }

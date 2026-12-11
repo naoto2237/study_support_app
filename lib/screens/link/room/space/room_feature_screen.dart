@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
 class RoomFeatureScreen extends StatelessWidget {
@@ -27,24 +28,26 @@ class RoomFeatureScreen extends StatelessWidget {
     return Scaffold(
       // キーボードの高さは、中身（チャットの入力欄など）が自分で合わせる
       resizeToAvoidBottomInset: false,
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       appBar: AppBar(
-        backgroundColor: p.card,
+        titleSpacing: 0,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
 
         // 文字の位置は、ほかの画面（Q&A・ユーザー検索・ルームの中など）と同じ
-        // （戻るボタンのすぐ右に、左寄せで出す）
-        titleSpacing: 0,
         iconTheme: IconThemeData(color: p.text),
 
         title: Text(
           title,
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: p.text,
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
           ),
         ),

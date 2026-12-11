@@ -18,6 +18,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/line_tab_bar.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/chat/chat_permission.dart';
 import 'package:study_support_app/screens/chat/chat_room_screen.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -158,21 +160,23 @@ class _ChatListScreenState extends State<ChatListScreen>
     final uid = _uid;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        centerTitle: false,
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
 
         title: Text(
           "チャット",
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: p.text,
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -181,53 +185,10 @@ class _ChatListScreenState extends State<ChatListScreen>
         // ======================================================
         // タブ
         // ======================================================
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
-          child: Container(
-            height: 44,
-            margin: const EdgeInsets.fromLTRB(17, 2, 17, 10),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: p.primarySoft,
-              borderRadius: BorderRadius.circular(22),
-            ),
-            // 選んだタブは、青い角丸の面にする（学習記録・ルームと同じ）
-            child: TabBar(
-              controller: _tabController,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              dividerColor: Colors.transparent,
-              splashBorderRadius: BorderRadius.circular(18),
-              labelColor: Colors.white,
-              unselectedLabelColor: p.isDark
-                  ? Colors.white70
-                  : AppColors.primaryDeep,
-
-              tabs: const [
-                Tab(
-                  child: Text(
-                    "友達",
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14.5,
-                    ),
-                  ),
-                ),
-                Tab(
-                  child: Text(
-                    "探す",
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        // 学習記録と同じ、字の下に細い線のタブ（ホームと同じ形）
+        bottom: LineTabBar(
+          controller: _tabController,
+          labels: const ["友達", "探す"],
         ),
       ),
 
@@ -297,13 +258,13 @@ class _ChatListScreenState extends State<ChatListScreen>
   // 検索バー
   // =====================================================
   // ユーザー検索（user_search_screen.dart）の検索欄と同じ見た目：
-  // うすい青の丸い面。入力中だけ青い枠
+  // 両はしが丸い灰色の面。枠線なし（Instagram と同じ）
   Widget _buildSearchBar() {
     final p = context.pal;
 
     OutlineInputBorder pill(Color color, double width) {
       return OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(30),
         borderSide: width == 0
             ? BorderSide.none
             : BorderSide(color: color, width: width),
@@ -322,17 +283,17 @@ class _ChatListScreenState extends State<ChatListScreen>
           hintText: '名前かユーザーIDで検索',
           hintStyle: TextStyle(color: p.muted, fontSize: 15),
           filled: true,
-          fillColor: p.primarySoft,
+          fillColor: HomeTone.fill(context),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 4,
-            vertical: 14,
+            vertical: 11,
           ),
           prefixIcon: Padding(
-            padding: const EdgeInsets.only(left: 12, right: 4),
-            child: AppIcon(AppIcons.magnifyingGlass, color: p.muted),
+            padding: const EdgeInsets.only(left: 16, right: 6),
+            child: AppIcon(AppIcons.magnifyingGlass, color: p.text),
           ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 44),
+          prefixIconConstraints: const BoxConstraints(minWidth: 50),
           suffixIcon: _searchText.isNotEmpty
               ? IconButton(
                   tooltip: "消す",
@@ -345,7 +306,7 @@ class _ChatListScreenState extends State<ChatListScreen>
               : null,
           border: pill(Colors.transparent, 0),
           enabledBorder: pill(Colors.transparent, 0),
-          focusedBorder: pill(AppColors.primary, 1.5),
+          focusedBorder: pill(Colors.transparent, 0),
         ),
       ),
     );
@@ -434,8 +395,12 @@ class _ChatListScreenState extends State<ChatListScreen>
                     ],
                   ),
 
-                if (friends.isNotEmpty && others.isNotEmpty)
-                  const SizedBox(height: 20),
+                // 「友達」と「友達以外」の間は、太い灰色の帯（画面のはしまで）
+                if (friends.isNotEmpty && others.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const SectionBand(bleed: 0),
+                  const SizedBox(height: 16),
+                ],
 
                 if (others.isNotEmpty)
                   _Section(
@@ -575,7 +540,7 @@ class _Section extends StatelessWidget {
             child: Text(
               title!,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 16,
                 fontWeight: FontWeight.bold,
                 color: p.text,
               ),
@@ -654,10 +619,10 @@ class _ChatRow extends StatelessWidget {
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 27,
-                  backgroundColor: AppColors.primarySoft,
+                  radius: 28,
+                  backgroundColor: HomeTone.fill(context),
                   backgroundImage: icon.isNotEmpty ? NetworkImage(icon) : null,
-                  child: icon.isEmpty ? NoPhotoMark(diameter: 54) : null,
+                  child: icon.isEmpty ? NoPhotoMark(diameter: 56) : null,
                 ),
 
                 const SizedBox(width: 12),
@@ -672,7 +637,7 @@ class _ChatRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                           color: p.text,
                         ),
                       ),
@@ -682,9 +647,15 @@ class _ChatRow extends StatelessWidget {
                           sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          // 読んでいないときは、Instagram のように濃く太い字
                           style: TextStyle(
-                            fontSize: 13,
-                            color: talk.lastMessage.isNotEmpty
+                            fontSize: 14,
+                            fontWeight: talk.unread > 0
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: talk.unread > 0
+                                ? p.text
+                                : talk.lastMessage.isNotEmpty
                                 ? p.secondary
                                 : p.muted,
                           ),

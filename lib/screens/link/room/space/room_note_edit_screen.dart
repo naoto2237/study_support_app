@@ -15,6 +15,9 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/error_dialog.dart';
+import 'package:study_support_app/theme/empty_message.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -292,33 +295,9 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
   // 小さな画面
   // ============================================================
 
+  // ほかの画面と同じ知らせの画面（showErrorDialog）
   void _showMessage(String message) {
-    final p = context.pal;
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: p.card,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        content: Text(
-          message,
-          style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(
-              '閉じる',
-              style: TextStyle(
-                color: AppColors.primaryInk,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    showErrorDialog(context, message);
   }
 
   // ============================================================
@@ -338,20 +317,23 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         appBar: AppBar(
-          backgroundColor: p.card,
+          titleSpacing: 0,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          centerTitle: false,
-          titleSpacing: 0,
           iconTheme: IconThemeData(color: p.text),
           title: Text(
             _isNew ? '新しいノート' : 'ノート',
+            // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 1.3),
             style: TextStyle(
               color: p.text,
-              fontSize: 19,
+              fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -362,28 +344,25 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
                 icon: AppIcon(AppIcons.trash, color: AppColors.red),
                 onPressed: _isSaving ? null : _confirmDelete,
               ),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton(
-                onPressed: _canSave ? () => _save() : null,
-                child: _isSaving
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : Text(
-                        '保存',
-                        style: TextStyle(
-                          color: _canSave ? AppColors.primaryInk : p.muted,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
+            TextButton(
+              onPressed: _canSave ? () => _save() : null,
+              child: _isSaving
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primary,
                       ),
-              ),
+                    )
+                  : Text(
+                      '保存',
+                      style: TextStyle(
+                        color: _canSave ? AppColors.primaryInk : p.muted,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
             ),
           ],
         ),
@@ -400,11 +379,9 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
     }
 
     if (_loadFailed) {
-      return Center(
-        child: Text(
-          'ノートを読み込めませんでした',
-          style: TextStyle(color: p.secondary, fontSize: 14),
-        ),
+      return const EmptyMessage(
+        text: 'ノートを読み込めませんでした',
+        subText: '通信の状態を確かめてください',
       );
     }
 
@@ -447,7 +424,7 @@ class _RoomNoteEditScreenState extends State<RoomNoteEditScreen> {
             ),
           ],
 
-          Divider(height: 28, color: p.divider),
+          Divider(height: 28, thickness: 0.5, color: HomeTone.line(context)),
 
           // 本文
           TextField(

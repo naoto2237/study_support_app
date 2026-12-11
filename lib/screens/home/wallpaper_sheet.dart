@@ -11,6 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:study_support_app/services/home_wallpaper.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -24,25 +25,28 @@ Future<void> showWallpaperSheet(BuildContext context) async {
 
   final picked = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: context.pal.card,
+    backgroundColor: HomeTone.bg(context),
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
+    // 上の角は16（テーマ）。上に、つまむ所を出す
+    showDragHandle: true,
     builder: (sheetContext) {
       final p = sheetContext.pal;
 
       Widget row(String value, IconData icon, String title, String note) {
         return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 17),
           leading: AppIcon(icon, color: AppColors.primary),
           title: Text(
             title,
-            style: TextStyle(fontWeight: FontWeight.bold, color: p.text),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: p.text,
+            ),
           ),
           subtitle: Text(
             note,
-            style: TextStyle(fontSize: 13, color: p.secondary),
+            style: TextStyle(fontSize: 14, color: p.secondary),
           ),
           onTap: () => Navigator.pop(sheetContext, value),
         );
@@ -50,12 +54,12 @@ Future<void> showWallpaperSheet(BuildContext context) async {
 
       return SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 18),
+          padding: const EdgeInsets.only(bottom: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                padding: const EdgeInsets.fromLTRB(17, 0, 17, 8),
                 child: Text(
                   'ホームの壁紙',
                   style: TextStyle(
@@ -69,7 +73,7 @@ Future<void> showWallpaperSheet(BuildContext context) async {
                 'photo',
                 AppIcons.image,
                 hasPhoto ? '別の写真に変える' : '写真をえらぶ',
-                '勉強するほどパズルのピースが外れて、写真が見えてきます。ほかの人には見えません',
+                '勉強した分だけ、白黒の写真に色がついていきます。ほかの人には見えません',
               ),
               if (hasPhoto)
                 row(

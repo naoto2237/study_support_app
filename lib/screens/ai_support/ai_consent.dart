@@ -2,7 +2,8 @@
 // 【部品】AIを使う前の確認（年齢と、使うときの注意）
 //
 // 主な関数: AiConsent.ensure
-// 使う画面: ai_screen.dart ／ ai_history_chat_screen.dart（質問を送るとき）
+// 使う画面: plan/ai_plan_screen.dart（AIと計画を立てるとき）
+// ・見た目は、ほかの確認の画面（confirm_dialog.dart）と同じ（2026-12-12）
 // ・はじめて質問を送るときに1回だけ出す。年齢をえらんで「同意して使う」を押す
 // ・12歳以下の人は、AIを使えない
 // ・答えは、このスマホの中にだけ保存する（年齢をほかの人に見せないため）。
@@ -14,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 
 class AiConsent {
   AiConsent._();
@@ -44,7 +46,7 @@ class AiConsent {
     if (age != _under13) return true;
 
     if (context.mounted) {
-      await showErrorDialog(context, 'AIサポートは、13歳から使えます。');
+      await showErrorDialog(context, 'AIは、13歳から使えます。');
     }
     return false;
   }
@@ -57,13 +59,17 @@ class AiConsent {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) => AlertDialog(
-          backgroundColor: p.card,
+          backgroundColor: HomeTone.bg(context),
           surfaceTintColor: Colors.transparent,
+          // 角丸12。暗い画面では、うしろと分かるよう細い線をつける
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
+            side: p.isDark
+                ? BorderSide(color: HomeTone.line(context), width: 0.5)
+                : BorderSide.none,
           ),
           title: Text(
-            'AIサポートを使う前に',
+            'AIを使う前に',
             style: TextStyle(
               color: p.text,
               fontSize: 17,
@@ -77,13 +83,13 @@ class AiConsent {
               children: [
                 Text(
                   '・答えるのは、人ではなくAI（Gemma 4）です\n'
-                  '・質問と画像は、答えを作るために、アメリカの Cloudflare 社に送られます\n'
+                  '・質問と学習計画の内容は、答えを作るために、アメリカの Cloudflare 社に送られます\n'
                   '・名前・住所・学校名・顔写真など、個人が分かるものは送らないでください\n'
                   '・AIはまちがえることがあります。大事なことは、先生や教科書で確かめてください\n'
                   '・18歳未満の人は、保護者の人と確かめてから使ってください',
-                  style: TextStyle(color: p.text, fontSize: 13.5, height: 1.6),
+                  style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Text(
                   'あなたの年齢',
                   style: TextStyle(
@@ -126,7 +132,7 @@ class AiConsent {
               child: Text(
                 '同意して使う',
                 style: TextStyle(
-                  color: age == null ? p.muted : AppColors.primary,
+                  color: age == null ? p.muted : AppColors.primaryInk,
                   fontWeight: FontWeight.bold,
                 ),
               ),

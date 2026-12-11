@@ -12,7 +12,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/screens/mypage/profile_activity.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -25,13 +25,13 @@ class ProfileAnalysisScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.card,
+      backgroundColor: HomeTone.bg(context),
 
       appBar: AppBar(
-        // 戻る矢印のすぐ右に画面の名前を出す（ほかの画面と同じ位置）
         titleSpacing: 0,
-        backgroundColor: context.pal.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
 
         leading: IconButton(
@@ -43,8 +43,12 @@ class ProfileAnalysisScreen extends StatelessWidget {
 
         title: Text(
           'プロフィール分析',
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
-            fontSize: 19,
+            fontSize: 21,
             fontWeight: FontWeight.bold,
             color: context.pal.text,
           ),
@@ -82,7 +86,6 @@ class ProfileAnalysisScreen extends StatelessWidget {
               return _StatCard(
                 icon: AppIcons.eye,
                 title: 'プロフィールを見た人',
-                blue: true,
                 total: docs.length,
                 week: week,
                 month: month,
@@ -94,7 +97,8 @@ class ProfileAnalysisScreen extends StatelessWidget {
             },
           ),
 
-          SizedBox(height: 14),
+          // まとまりの間は、箱でなく細い線で分ける（ホームと同じ）
+          HairDivider(),
 
           // ------------------------------------------
           // 応援された数
@@ -138,7 +142,8 @@ class ProfileAnalysisScreen extends StatelessWidget {
             },
           ),
 
-          SizedBox(height: 14),
+          // まとまりの間は、箱でなく細い線で分ける（ホームと同じ）
+          HairDivider(),
 
           // ------------------------------------------
           // 友達
@@ -186,9 +191,6 @@ class _StatCard extends StatelessWidget {
   // 見出しのアイコンの色（ふだんは青。数字の色は変えない）
   final Color? iconColor;
 
-  // 青いカードにするか（いちばん上の1枚だけ）
-  final bool blue;
-
   const _StatCard({
     required this.icon,
     required this.title,
@@ -200,22 +202,17 @@ class _StatCard extends StatelessWidget {
     this.isLoading = false,
     this.hasError = false,
     this.iconColor,
-    this.blue = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final text = blue ? Colors.white : p.text;
-    final sub = blue ? Colors.white : p.secondary;
+    // 箱で囲まず、白い地にそのまま（青いカードもやめた。DESIGN.md）
+    final text = p.text;
+    final sub = p.secondary;
 
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 18),
-      decoration: BoxDecoration(
-        color: blue ? AppColors.primary : p.field,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -234,7 +231,7 @@ class _StatCard extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: text,
                 ),
@@ -242,7 +239,7 @@ class _StatCard extends StatelessWidget {
             ],
           ),
 
-          SizedBox(height: 14),
+          SizedBox(height: 10),
 
           if (hasError)
             Text('読み込めませんでした', style: TextStyle(fontSize: 14, color: sub))
@@ -259,18 +256,14 @@ class _StatCard extends StatelessWidget {
             // 今週・今月
             if (week != null && month != null) ...[
               SizedBox(height: 12),
-              Container(
-                padding: EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: blue ? AppColors.primaryDeep : p.card,
-                  borderRadius: BorderRadius.circular(18),
-                ),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 4),
                 child: Row(
                   children: [
                     Expanded(
                       child: _PeriodItem(
                         label: '今週',
-                        color: blue ? Colors.white : AppColors.primary,
+                        color: text,
                         subColor: sub,
                         value: isLoading ? '-' : '$week',
                         unit: unit,
@@ -279,12 +272,12 @@ class _StatCard extends StatelessWidget {
                     Container(
                       width: 1,
                       height: 28,
-                      color: blue ? Colors.white24 : p.divider,
+                      color: HomeTone.line(context),
                     ),
                     Expanded(
                       child: _PeriodItem(
                         label: '今月',
-                        color: blue ? Colors.white : AppColors.primary,
+                        color: text,
                         subColor: sub,
                         value: isLoading ? '-' : '$month',
                         unit: unit,
@@ -298,13 +291,7 @@ class _StatCard extends StatelessWidget {
 
           if (note != null) ...[
             SizedBox(height: 10),
-            Text(
-              note!,
-              style: TextStyle(
-                fontSize: 12,
-                color: blue ? Colors.white : p.secondary,
-              ),
-            ),
+            Text(note!, style: TextStyle(fontSize: 12, color: p.secondary)),
           ],
         ],
       ),
@@ -331,12 +318,12 @@ class _PeriodItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(label, style: TextStyle(fontSize: 12.5, color: subColor)),
+        Text(label, style: TextStyle(fontSize: 13, color: subColor)),
         const SizedBox(height: 2),
         _Number(
           value: value,
           unit: unit,
-          size: 19,
+          size: 20,
           color: color ?? AppColors.primary,
           unitColor: subColor,
         ),
@@ -370,9 +357,11 @@ class _Number extends StatelessWidget {
       children: [
         Text(
           value,
-          style: GoogleFonts.outfit(
+          style: TextStyle(
+            fontFamily: 'Roboto',
+            fontFeatures: const [FontFeature.tabularFigures()],
             fontSize: size,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: color,
           ),
         ),
@@ -381,7 +370,7 @@ class _Number extends StatelessWidget {
           unit,
           style: TextStyle(
             fontSize: size * 0.42,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w600,
             color: unitColor,
           ),
         ),

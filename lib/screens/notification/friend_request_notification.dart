@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -202,14 +203,13 @@ class _FriendRequestNotificationState extends State<FriendRequestNotification> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-
+    // ほかの灰色・青のボタンと同じ（高さ36・角丸8・14 w600）
     return Row(
       children: [
         // 拒否
         Expanded(
           child: SizedBox(
-            height: 40,
+            height: 36,
             child: FilledButton(
               onPressed: _busy
                   ? null
@@ -218,13 +218,16 @@ class _FriendRequestNotificationState extends State<FriendRequestNotification> {
                       '拒否',
                     ),
               style: FilledButton.styleFrom(
-                backgroundColor: p.field,
-                foregroundColor: AppColors.red,
-                shape: const StadiumBorder(),
+                // ほかの灰色のボタンと同じ、黒い字（Instagram の「削除」と同じ）
+                backgroundColor: HomeTone.fill(context),
+                foregroundColor: context.pal.text,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               child: const Text(
                 '拒否',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -235,7 +238,7 @@ class _FriendRequestNotificationState extends State<FriendRequestNotification> {
         // 承認
         Expanded(
           child: SizedBox(
-            height: 40,
+            height: 36,
             child: FilledButton(
               onPressed: _busy
                   ? null
@@ -249,11 +252,13 @@ class _FriendRequestNotificationState extends State<FriendRequestNotification> {
                     ),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               child: const Text(
                 '承認',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ),

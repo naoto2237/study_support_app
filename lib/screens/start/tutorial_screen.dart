@@ -12,6 +12,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/main.dart';
 import 'package:study_support_app/screens/start/tutorial_samples.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -49,7 +50,7 @@ const _pages = [
   _TutorialPage(
     tabName: "ホーム",
     title: "タイマーで勉強時間をはかる",
-    points: ["「開始」で勉強時間をはかる", "目標時間は曜日ごとに決められる", "勉強するほど、街に灯りがともる"],
+    points: ["「開始」で勉強時間をはかる", "目標時間は曜日ごとに決められる", "勉強した分だけ、街に灯りがともる"],
   ),
   _TutorialPage(
     tabName: "学習計画",
@@ -117,7 +118,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
     final p = context.pal;
 
     return Scaffold(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       body: SafeArea(
         child: Column(
           children: [
@@ -171,7 +172,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
                   decoration: BoxDecoration(
                     color: isCurrent
                         ? AppColors.primary
-                        : (p.isDark ? Colors.white24 : AppColors.primaryTrack),
+                        : HomeTone.ringOff(context),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 );
@@ -180,10 +181,10 @@ class _TutorialScreenState extends State<TutorialScreen> {
 
             // 「次へ」／「はじめる」
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+              padding: const EdgeInsets.fromLTRB(17, 24, 17, 20),
               child: SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 48,
                 child: ElevatedButton(
                   onPressed: _next,
                   style: ElevatedButton.styleFrom(
@@ -191,14 +192,14 @@ class _TutorialScreenState extends State<TutorialScreen> {
                     foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   child: Text(
                     _isLastPage ? (widget.fromSettings ? "閉じる" : "はじめる") : "次へ",
                     style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -252,19 +253,17 @@ class _TutorialScreenState extends State<TutorialScreen> {
               height: _sampleHeight(index),
               child: index == 0
                   ? Center(
-                      // 明るい画面でも背景にとけこまないように、青い影をつける
+                      // 白い画面でも、アイコンのふちが分かるよう細い線
                       child: DecoratedBox(
+                        position: DecorationPosition.foreground,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(
                             _iconSize(index) * 0.28,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.25),
-                              blurRadius: _iconSize(index) * 0.2,
-                              offset: Offset(0, _iconSize(index) * 0.06),
-                            ),
-                          ],
+                          border: Border.all(
+                            color: HomeTone.line(context),
+                            width: 0.5,
+                          ),
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(
@@ -283,19 +282,19 @@ class _TutorialScreenState extends State<TutorialScreen> {
 
             const SizedBox(height: 18),
 
-            // タブの名前（最初のページ以外は「何番目のタブか」も出す）
+            // タブの名前（灰色の小さな札。最初のページ以外は「何番目のタブか」も出す）
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               decoration: BoxDecoration(
-                color: p.primarySoft,
-                borderRadius: BorderRadius.circular(12),
+                color: HomeTone.fill(context),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
                 index == 0 ? page.tabName : "下のタブ「${page.tabName}」",
                 style: TextStyle(
-                  color: p.primaryText,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
+                  color: p.text,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -321,14 +320,9 @@ class _TutorialScreenState extends State<TutorialScreen> {
 
             const SizedBox(height: 16),
 
-            // できること（うすい面に並べる）
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-              decoration: BoxDecoration(
-                color: p.field,
-                borderRadius: BorderRadius.circular(24),
-              ),
+            // できること（箱にせず、白い面にそのまま並べる。緑のチェックつき）
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Column(
                 children: [
                   for (var i = 0; i < page.points.length; i++) ...[
@@ -340,7 +334,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
                           padding: EdgeInsets.only(top: 1),
                           child: AppIcon(
                             AppIcons.checkCircleFill,
-                            color: AppColors.primary,
+                            color: AppColors.green,
                             size: 19,
                           ),
                         ),

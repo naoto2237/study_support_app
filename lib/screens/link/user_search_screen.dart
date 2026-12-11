@@ -12,6 +12,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -25,7 +26,10 @@ import 'package:study_support_app/theme/filter_button.dart';
 import 'package:study_support_app/services/block_list.dart';
 
 class UserSearchScreen extends StatefulWidget {
-  const UserSearchScreen({super.key});
+  // 開いたらすぐ、検索欄に字を打てるようにするか（Link の上の検索欄から開いたとき）
+  final bool autofocus;
+
+  const UserSearchScreen({super.key, this.autofocus = false});
 
   @override
   State<UserSearchScreen> createState() => _UserSearchScreenState();
@@ -79,15 +83,15 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = context.pal.card;
-    final cardColor = context.pal.card;
+    final bgColor = HomeTone.bg(context);
+    final cardColor = HomeTone.bg(context);
     final textColor = context.pal.text;
-    final fieldColor = context.pal.primarySoft;
+    final fieldColor = HomeTone.fill(context);
     final hintColor = context.pal.muted;
 
     // 丸い入力欄の枠（ふだんは薄い線、入力中は青い線）
     OutlineInputBorder pill(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(30),
       borderSide: width == 0
           ? BorderSide.none
           : BorderSide(color: color, width: width),
@@ -96,27 +100,28 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
+        titleSpacing: 0,
         backgroundColor: cardColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         iconTheme: IconThemeData(color: textColor),
-        titleSpacing: 0,
         title: Text(
           "ユーザー検索",
+          // 字を大きくする設定でも、右のアイコンにぶつからないよう 1.3倍まで
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
           style: TextStyle(
             color: textColor,
             fontWeight: FontWeight.bold,
-            fontSize: 19,
+            fontSize: 21,
           ),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: NotificationBellButton(
-              color: textColor,
-              badgeBorderColor: context.pal.card,
-            ),
+          NotificationBellButton(
+            color: textColor,
+            badgeBorderColor: HomeTone.bg(context),
           ),
         ],
       ),
@@ -129,6 +134,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
             // ==========================================
             TextField(
               controller: searchController,
+              autofocus: widget.autofocus,
               style: TextStyle(color: textColor, fontSize: 15),
               cursorColor: AppColors.primary,
               textInputAction: TextInputAction.search,
@@ -141,13 +147,13 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 4,
-                  vertical: 14,
+                  vertical: 11,
                 ),
                 prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 4),
-                  child: AppIcon(AppIcons.magnifyingGlass, color: hintColor),
+                  padding: const EdgeInsets.only(left: 16, right: 6),
+                  child: AppIcon(AppIcons.magnifyingGlass, color: textColor),
                 ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 44),
+                prefixIconConstraints: const BoxConstraints(minWidth: 50),
                 suffixIcon: searchController.text.isEmpty
                     ? null
                     : IconButton(
@@ -159,10 +165,10 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
                           color: hintColor,
                         ),
                       ),
-                // ふだんは枠線なし（うすい青の面）。入力中は青い枠
+                // 枠線なし（Instagram の検索欄と同じ）
                 border: pill(Colors.transparent, 0),
                 enabledBorder: pill(Colors.transparent, 0),
-                focusedBorder: pill(AppColors.primary, 1.5),
+                focusedBorder: pill(Colors.transparent, 0),
               ),
 
               // 入力と同時に検索（×を出し入れするため、入力のたびに画面も更新）
@@ -432,12 +438,12 @@ class _UserListState extends State<UserList> {
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 _isIdle ? "同じ目標の人" : "${users.length}件",
                 style: _isIdle
                     ? TextStyle(
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: textColor,
                       )
@@ -512,14 +518,14 @@ class _UserListState extends State<UserList> {
               // ==========================================
               icon.isNotEmpty
                   ? CircleAvatar(
-                      radius: 26,
+                      radius: 28,
                       backgroundImage: NetworkImage(icon),
                     )
                   : CircleAvatar(
-                      radius: 26,
+                      radius: 28,
                       // ダークモードでも同じうすい青（ユーザーアイコンの色は変えない）
-                      backgroundColor: AppColors.primarySoft,
-                      child: NoPhotoMark(diameter: 52),
+                      backgroundColor: HomeTone.fill(context),
+                      child: NoPhotoMark(diameter: 56),
                     ),
 
               const SizedBox(width: 12),
@@ -537,7 +543,7 @@ class _UserListState extends State<UserList> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                         color: textColor,
                       ),
                     ),
@@ -548,7 +554,7 @@ class _UserListState extends State<UserList> {
                         userId.startsWith("@") ? userId : "@$userId",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: subtitleColor),
+                        style: TextStyle(fontSize: 14, color: subtitleColor),
                       ),
                     ],
                     if (tags.isNotEmpty)
@@ -558,7 +564,7 @@ class _UserListState extends State<UserList> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
-                          color: context.pal.primaryText,
+                          color: AppColors.primaryInk,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -569,11 +575,7 @@ class _UserListState extends State<UserList> {
               // ==========================================
               // 矢印
               // ==========================================
-              AppIcon(
-                AppIcons.caretRight,
-                size: 22,
-                color: isDark ? Colors.white38 : Colors.black26,
-              ),
+              AppIcon(AppIcons.caretRight, size: 22, color: context.pal.muted),
             ],
           ),
         ),

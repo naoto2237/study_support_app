@@ -10,6 +10,7 @@
 
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/data/profile_options.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -39,14 +40,14 @@ class RoomTagsField extends StatelessWidget {
     final p = context.pal;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(12),
       onTap: () => _pick(context),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(18, 13, 14, 13),
         decoration: BoxDecoration(
-          color: p.field,
-          borderRadius: BorderRadius.circular(20),
+          color: HomeTone.fill(context),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
@@ -78,8 +79,6 @@ class RoomTagChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -88,18 +87,16 @@ class RoomTagChips extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              // うすい青の面に、青い文字（ダークモードでは少し濃い面）
-              color: p.isDark
-                  ? AppColors.primary.withValues(alpha: 0.22)
-                  : AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(20),
+              // 札：灰色の面に、青い文字（角丸6。DESIGN.md）
+              color: HomeTone.fill(context),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               '#$tag',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: p.isDark ? Colors.white : AppColors.primaryDeep,
+                color: AppColors.primaryInk,
               ),
             ),
           ),

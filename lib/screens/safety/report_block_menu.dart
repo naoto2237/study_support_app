@@ -13,6 +13,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_field.dart';
 import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -77,9 +78,9 @@ Future<void> showReportBlockMenu(
 
   final choice = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: context.pal.card,
+    backgroundColor: HomeTone.bg(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (sheetContext) {
       final p = sheetContext.pal;
@@ -107,7 +108,7 @@ Future<void> showReportBlockMenu(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 36,
+                width: 40,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
@@ -167,7 +168,7 @@ Future<void> confirmBlock(
   final ok = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: p.card,
+      backgroundColor: HomeTone.bg(context),
       surfaceTintColor: Colors.transparent,
       title: Text(
         '$userName さんをブロックしますか？',
@@ -183,7 +184,7 @@ Future<void> confirmBlock(
         '・この人の質問・回答・チャットは、あなたに見えなくなります\n'
         '・相手には知らせません\n\n'
         '設定の「ブロックした人」から、いつでもやめられます。',
-        style: TextStyle(color: p.text, fontSize: 13.5, height: 1.6),
+        style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
       ),
       actions: [
         TextButton(
@@ -192,7 +193,10 @@ Future<void> confirmBlock(
         ),
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text('ブロックする', style: TextStyle(color: _red)),
+          child: Text(
+            'ブロックする',
+            style: TextStyle(color: _red, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     ),
@@ -222,7 +226,7 @@ Future<void> _report(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setState) => AlertDialog(
-        backgroundColor: p.card,
+        backgroundColor: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         title: Text(
           '報告の理由',
@@ -279,7 +283,10 @@ Future<void> _report(
             // 理由をえらぶまでは灰色（押せない）
             child: Text(
               '報告する',
-              style: TextStyle(color: reason == null ? p.muted : _red),
+              style: TextStyle(
+                color: reason == null ? p.muted : _red,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

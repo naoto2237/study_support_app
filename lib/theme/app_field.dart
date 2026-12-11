@@ -7,10 +7,11 @@
 // ======================================================================
 
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/app_palette.dart';
 
-const double appFieldRadius = 20;
+const double appFieldRadius = 12;
 
 InputDecoration appFieldDecoration(BuildContext context, String hint) {
   final p = context.pal;
@@ -27,12 +28,13 @@ InputDecoration appFieldDecoration(BuildContext context, String hint) {
     hintStyle: TextStyle(fontSize: 14, height: 1.5, color: p.muted),
     hintMaxLines: 3,
     filled: true,
-    fillColor: p.field,
+    fillColor: HomeTone.fill(context),
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
     border: border(),
     enabledBorder: border(),
-    focusedBorder: border(AppColors.primary),
+    // 書いているときも枠線は出さない（Instagram の入力欄と同じ）
+    focusedBorder: border(),
     errorBorder: border(AppColors.red),
     focusedErrorBorder: border(AppColors.red),
   );
