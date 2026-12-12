@@ -170,15 +170,17 @@ class TutorialSample extends StatelessWidget {
               ),
             ),
           ),
-          if (more != null)
+          if (more != null) ...[
             Text(
               more,
               style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
                 color: AppColors.primaryInk,
               ),
             ),
+            AppIcon(AppIcons.caretRight, size: 14, color: AppColors.primaryInk),
+          ],
         ],
       ),
     );
@@ -191,8 +193,9 @@ class TutorialSample extends StatelessWidget {
   );
 
   // 細い区切り線
+  // （indent: 0 のときは、左右とも画面のはしまで）
   Widget _line(BuildContext context, {double indent = _side}) => Container(
-    margin: EdgeInsets.only(left: indent, right: _side),
+    margin: EdgeInsets.only(left: indent, right: indent == 0 ? 0 : _side),
     height: 0.5,
     color: HomeTone.line(context),
   );
@@ -436,11 +439,7 @@ class TutorialSample extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _top(p, '学習計画', const [
-          AppIcons.plus,
-          AppIcons.chatCircle,
-          AppIcons.bell,
-        ]),
+        _top(p, '学習計画', const [AppIcons.chatCircle, AppIcons.bell]),
         // 試験（赤い旗と名前・日にち）
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: _side),
@@ -524,17 +523,74 @@ class TutorialSample extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppIcon(icon, size: 28, color: color),
+              Row(
+                children: [
+                  AppIcon(icon, size: 28, color: color),
+                  const Spacer(),
+                  AppIcon(AppIcons.caretRight, size: 16, color: p.muted),
+                ],
+              ),
               const SizedBox(height: 10),
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: p.text,
                 ),
               ),
               Text(sub, style: TextStyle(fontSize: 13, color: p.secondary)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // おすすめのユーザーのカード（丸い写真・名前・わけ・灰色の「見る」）
+    Widget userCard(String name, String reason) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+          decoration: BoxDecoration(
+            color: HomeTone.bg(context),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: HomeTone.line(context)),
+          ),
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: HomeTone.fill(context),
+                child: NoPhotoMark(diameter: 40),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                name,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: p.text,
+                ),
+              ),
+              Text(reason, style: TextStyle(fontSize: 10, color: p.secondary)),
+              const SizedBox(height: 6),
+              Container(
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: HomeTone.fill(context),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '見る',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: p.text,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -645,16 +701,30 @@ class TutorialSample extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: _side),
           child: Row(
             children: [
-              door(AppIcons.usersThree, AppColors.green, 'ルーム', '仲間と勉強する'),
+              door(AppIcons.usersThree, AppColors.green, 'ルーム', '仲間と同じ場所で'),
               const SizedBox(width: 10),
               door(AppIcons.question, AppColors.orange, 'Q&A', '疑問を解決する'),
+            ],
+          ),
+        ),
+        // おすすめのユーザー（横に並ぶ小さなカード）
+        const SizedBox(height: 14),
+        _heading(p, 'おすすめのユーザー', more: 'すべて見る'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side),
+          child: Row(
+            children: [
+              userCard('ゆうき', '同じ目標'),
+              const SizedBox(width: 8),
+              userCard('さくら', '同じ学年'),
+              const SizedBox(width: 8),
+              userCard('はると', '同じ目標'),
             ],
           ),
         ),
         _band(context),
         _heading(p, '新しい質問', more: 'すべて見る'),
         question('英単語を覚えるコツは？', 'ゆうき', '3', false),
-        question('二次関数の最大値の求め方', 'さくら', '0', true),
       ],
     );
   }
@@ -847,7 +917,7 @@ class TutorialSample extends StatelessWidget {
                                 Text(
                                   label,
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     color: p.secondary,
                                   ),
                                 ),

@@ -16,6 +16,7 @@ import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/services/session_cleanup.dart';
 import 'package:study_support_app/theme/app_field.dart';
@@ -171,83 +172,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // Google と連携していない（名前のないアカウントの）ときは、ログアウトすると
     // 二度と戻れない。そのため、ログアウトさせずに、先に連携をすすめる
     if (!GoogleAccount.isLinked) {
-      final link = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            backgroundColor: HomeTone.bg(context),
-            surfaceTintColor: Colors.transparent,
-            title: Text(
-              '先に Google と連携してください',
-              style: TextStyle(
-                color: p.text,
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            content: Text(
-              'Google と連携していないため、今ログアウトすると、'
-              'このアカウントには二度と戻れません。\n'
-              '連携すると、「Google で続ける」から、いつでも戻れます。',
-              style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text('キャンセル', style: TextStyle(color: p.secondary)),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(
-                  'Google と連携する',
-                  style: TextStyle(
-                    color: AppColors.primaryInk,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+      // ほかの確認と同じ形の窓（showConfirmDialog）
+      final link = await showConfirmDialog(
+        context,
+        title: '先に Google と連携してください',
+        message:
+            'Google と連携していないため、今ログアウトすると、'
+            'このアカウントには二度と戻れません。\n'
+            '連携すると、「Google で続ける」から、いつでも戻れます。',
+        okText: 'Google と連携する',
       );
 
       if (link == true) await _linkGoogle();
       return;
     }
 
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: HomeTone.bg(context),
-          surfaceTintColor: Colors.transparent,
-          title: Text(
-            'ログアウトしますか？',
-            style: TextStyle(
-              color: p.text,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            'もう一度使うときは、はじめの画面の「Google で続ける」から戻れます。',
-            style: TextStyle(color: p.text, fontSize: 14, height: 1.5),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('キャンセル', style: TextStyle(color: p.secondary)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(
-                'ログアウト',
-                style: TextStyle(color: _red, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
+    final ok = await showConfirmDialog(
+      context,
+      title: 'ログアウトしますか？',
+      message: 'もう一度使うときは、はじめの画面の「Google で続ける」から戻れます。',
+      okText: 'ログアウト',
+      okColor: _red,
     );
 
     if (ok != true || !mounted) return;
@@ -549,7 +494,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Widget? trailing,
     VoidCallback? onTap,
     Color? color,
-    // アイコンだけの色（中身に合わせて使い分ける。ふだんは青）
+    // アイコンだけの色（中身に合わせて使い分ける。ふだんは字と同じ色）
     Color? iconColor,
   }) {
     final p = context.pal;
@@ -628,7 +573,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'テーマの色',
                       style: TextStyle(
                         color: p.text,
-                        fontSize: 16,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

@@ -438,8 +438,7 @@ class _NotificationRowState extends State<_NotificationRow> {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        // 白い縁（暗い画面ではカードの色）
-                        // （うすい青の面の上でも、アイコンの形がわかるようにする）
+                        // まわりに、地と同じ色の細い縁（下の小さい印と重なっても形がわかる）
                         Container(
                           width: 48,
                           height: 48,
@@ -449,13 +448,13 @@ class _NotificationRowState extends State<_NotificationRow> {
                             shape: BoxShape.circle,
                           ),
                           child: CircleAvatar(
-                            radius: 24,
+                            radius: 22,
                             backgroundColor: HomeTone.fill(context),
                             backgroundImage: icon.isNotEmpty
                                 ? NetworkImage(icon)
                                 : null,
                             child: icon.isEmpty
-                                ? NoPhotoMark(diameter: 48)
+                                ? NoPhotoMark(diameter: 44)
                                 : null,
                           ),
                         ),

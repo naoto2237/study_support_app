@@ -79,6 +79,8 @@ class LinkSearchBar extends StatelessWidget {
 
 // ======================================================================
 // 入口1つ分の見た目（左上にアイコン、右上に「>」、下に名前と今のようす）
+// ・extra（ルームのメンバーの顔など）は、上の段のアイコンと「>」の間に出す
+//   （下の文の横に置くと、文の幅がせまくなり、とちゅうで折り返してしまうため）
 // ======================================================================
 class LinkDoor extends StatelessWidget {
   final IconData icon;
@@ -86,7 +88,6 @@ class LinkDoor extends StatelessWidget {
   final String title;
   final String info;
   final Widget? extra;
-  final double height;
   final VoidCallback onTap;
 
   const LinkDoor({
@@ -97,7 +98,6 @@ class LinkDoor extends StatelessWidget {
     required this.info,
     required this.onTap,
     this.extra,
-    this.height = 120,
   });
 
   @override
@@ -117,7 +117,7 @@ class LinkDoor extends StatelessWidget {
         onTap: onTap,
         child: Container(
           // 文字を大きくする設定でも切れないよう、高さは「少なくとも」にする
-          constraints: BoxConstraints(minHeight: height),
+          constraints: const BoxConstraints(minHeight: 120),
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,10 +126,11 @@ class LinkDoor extends StatelessWidget {
                 children: [
                   AppIcon(icon, size: 28, color: iconColor),
                   const Spacer(),
+                  if (extra != null) ...[extra!, const SizedBox(width: 6)],
                   AppIcon(AppIcons.caretRight, size: 18, color: p.muted),
                 ],
               ),
-              SizedBox(height: (height - 100).clamp(0, double.infinity)),
+              const SizedBox(height: 20),
               Text(
                 title,
                 style: TextStyle(
@@ -139,21 +140,14 @@ class LinkDoor extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      info,
-                      style: TextStyle(
-                        color: p.secondary,
-                        fontSize: 13,
-                        height: 1.4,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  ?extra,
-                ],
+              Text(
+                info,
+                style: TextStyle(
+                  color: p.secondary,
+                  fontSize: 13,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -185,7 +179,7 @@ class _RoomDoorState extends State<RoomDoor> {
   // ルーム → メンバーの uid
   final Map<String, List<String>> _members = {};
 
-  // メンバーのアイコン（uid → アイコンの URL。ルームごとに4人まで読む）
+  // メンバーのアイコン（uid → アイコンの URL。ルームごとに4人まで読み、3人まで出す）
   final Map<String, String> _icons = {};
 
   // 勉強中の人（uid → プロフィール）
@@ -230,49 +224,59 @@ class _RoomDoorState extends State<RoomDoor> {
     if (mounted) setState(() {});
   }
 
-  // まだ読んでいないルームのメンバーを読む
-  Future<void> _loadMembers(Iterable<String> roomIds) async {
-    final missing = roomIds.where((id) => !_members.containsKey(id)).toList();
-    for (final id in missing) {
-      _members[id] = const [];
+  // ルームごとに、メンバーが変わるたびに受け取る
+  // （あとから入った人・抜けた人も、画面を開き直さずに「〇人が勉強中」に入る）
+  final Map<String, StreamSubscription> _memberSubs = {};
+
+  void _loadMembers(Set<String> roomIds) {
+    // なくなったルームは、受け取るのをやめる
+    for (final id in _memberSubs.keys.toList()) {
+      if (!roomIds.contains(id)) _memberSubs.remove(id)?.cancel();
     }
 
-    await Future.wait(
-      missing.map((id) async {
-        try {
-          final snap = await _db
-              .collection('rooms')
-              .doc(id)
-              .collection('members')
-              .get();
-          final uids = snap.docs.map((d) => d.id).toList();
-          _members[id] = uids;
+    for (final id in roomIds.where((id) => !_memberSubs.containsKey(id))) {
+      _memberSubs[id] = _db
+          .collection('rooms')
+          .doc(id)
+          .collection('members')
+          .snapshots()
+          .listen((snap) async {
+            final uids = snap.docs.map((d) => d.id).toList();
+            _members[id] = uids;
+            if (mounted) setState(() {});
 
-          // 入口に出すアイコンの分だけ、プロフィールを読む
-          await Future.wait(
-            uids
+            // 入口に出すアイコンの分だけ、まだ読んでいない人のプロフィールを読む
+            final need = uids
                 .where((u) => !BlockList.isBlocked(u))
                 .take(4)
                 .where((u) => !_icons.containsKey(u))
-                .map((u) async {
-                  _icons[u] = '';
+                .toList();
+            if (need.isEmpty) return;
+            for (final u in need) {
+              _icons[u] = '';
+            }
+            try {
+              await Future.wait(
+                need.map((u) async {
                   final user = await _db.collection('users').doc(u).get();
                   _icons[u] = (user.data()?['icon'] ?? '').toString();
                 }),
-          );
-        } catch (e) {
-          debugPrint('ルームのメンバーを読めませんでした: $e');
-        }
-      }),
-    );
-
-    if (mounted) setState(() {});
+              );
+            } catch (e) {
+              debugPrint('メンバーのアイコンを読めませんでした: $e');
+            }
+            if (mounted) setState(() {});
+          }, onError: (Object e) => debugPrint('ルームのメンバーを読めませんでした: $e'));
+    }
   }
 
   @override
   void dispose() {
     _roomsSub?.cancel();
     _studyingSub?.cancel();
+    for (final sub in _memberSubs.values) {
+      sub.cancel();
+    }
     BlockList.ids.removeListener(_refresh);
     super.dispose();
   }
@@ -332,9 +336,7 @@ class _RoomDoorState extends State<RoomDoor> {
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
                   // 勉強中の人は緑の輪。それ以外は、扉の面と同じ色のすき間
-                  color: face.studying
-                      ? AppColors.green
-                      : HomeTone.fill(context),
+                  color: face.studying ? AppColors.green : HomeTone.bg(context),
                   shape: BoxShape.circle,
                 ),
                 child: PartnerAvatar(icon: face.icon, radius: 12),

@@ -27,8 +27,6 @@ class MypageScreen extends StatefulWidget {
 
   const MypageScreen({super.key, this.targetUserId});
 
-  static Color get primaryBlue => AppColors.primary;
-
   @override
   State<MypageScreen> createState() => _MypageScreenState();
 }

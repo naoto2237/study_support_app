@@ -16,6 +16,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/services/block_list.dart';
 import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/data/profile_options.dart';
@@ -191,6 +192,8 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
 
       for (final doc in docs) {
         if (doc.id == _myUid) continue;
+        // ブロックした人は、くらべる相手に出さない
+        if (BlockList.isBlocked(doc.id)) continue;
         if (!_matches(doc.data())) continue;
         found[doc.id] = ComparePartner.fromUserData(doc.id, doc.data());
       }
@@ -462,7 +465,7 @@ class _CompareUserPickerState extends State<_CompareUserPicker> {
         }
 
         final friends = snapshot.data!.docs
-            .where((doc) => doc.id != _myUid)
+            .where((doc) => doc.id != _myUid && !BlockList.isBlocked(doc.id))
             .toList();
 
         if (friends.isEmpty) {

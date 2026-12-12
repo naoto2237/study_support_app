@@ -2,10 +2,10 @@
 // 【画面】ユーザー検索
 //
 // 主なクラス: UserSearchScreen / UserList
-// 開き方: Link 画面の「ユーザー検索」
+// 開き方: Link 画面の上の検索欄（すぐ字を打てる）／「おすすめのユーザー」の「すべて見る」
 // ・名前かユーザーIDの最初の文字でユーザーを検索し、タップで相手のプロフィール（user_profile_screen.dart）へ
 //   （「@」だけでは全員が出ないように、IDでは探さない）
-// ・検索する前は、自分と同じ学習目標の人を5人まで出す
+// ・検索する前は、おすすめの人（Link と同じ。同じ目標・学年・最近はじめた人）を出す
 // ・自分は結果に出さない
 // ・学年・職種と学習目標で絞り込める（文字を入れずに、絞り込みだけでも探せる）
 // ======================================================================
@@ -17,6 +17,8 @@ import 'package:study_support_app/theme/app_palette.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/screens/link/user_profile_screen.dart';
+import 'package:study_support_app/screens/link/link_suggestions.dart'
+    show loadSuggestedUsers;
 import 'dart:async';
 import 'package:study_support_app/screens/notification/notification_bell.dart';
 import 'package:study_support_app/theme/app_colors.dart';
@@ -89,7 +91,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
     final fieldColor = HomeTone.fill(context);
     final hintColor = context.pal.muted;
 
-    // 丸い入力欄の枠（ふだんは薄い線、入力中は青い線）
+    // 丸い入力欄（枠の線は出さない。Instagram の検索欄と同じ）
     OutlineInputBorder pill(Color color, double width) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(30),
       borderSide: width == 0
@@ -242,7 +244,7 @@ class _UserListState extends State<UserList> {
   String? get grade => widget.grade;
   String? get goal => widget.goal;
 
-  // まだ何も検索していないか（同じ目標の人を出す）
+  // まだ何も検索していないか（おすすめの人を出す）
   bool get _isIdle => searchText.isEmpty && !_hasFilter;
 
   // 検索の結果（条件が変わったときだけ読み直す）
@@ -262,30 +264,11 @@ class _UserListState extends State<UserList> {
     }
   }
 
-  // 検索する前に出す、自分と同じ学習目標の人（5人まで）
+  // 検索する前に出す、おすすめの人（Link の「おすすめのユーザー」と同じ人たち）
   Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>>
   _suggestUsers() async {
-    final myUid = FirebaseAuth.instance.currentUser?.uid;
-    if (myUid == null) return [];
-
-    try {
-      final users = FirebaseFirestore.instance.collection("users");
-      final myGoal = (await users.doc(myUid).get()).data()?["goal"];
-      if (!ProfileOptions.isGoal(myGoal)) return [];
-
-      final snapshot = await users
-          .where("goal", isEqualTo: myGoal)
-          .limit(10)
-          .get();
-      return snapshot.docs
-          .where((doc) => doc.id != myUid && !BlockList.isBlocked(doc.id))
-          .take(5)
-          .toList();
-    } catch (e) {
-      // 読めなくても検索はできるので、ふつうの案内を出す
-      debugPrint("同じ目標の人を読み込めませんでした: $e");
-      return [];
-    }
+    final users = await loadSuggestedUsers();
+    return [for (final u in users) u.$1];
   }
 
   bool get _hasFilter => grade != null || goal != null;
@@ -440,7 +423,7 @@ class _UserListState extends State<UserList> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                _isIdle ? "同じ目標の人" : "${users.length}件",
+                _isIdle ? "おすすめ" : "${users.length}件",
                 style: _isIdle
                     ? TextStyle(
                         fontSize: 16,
@@ -523,7 +506,7 @@ class _UserListState extends State<UserList> {
                     )
                   : CircleAvatar(
                       radius: 28,
-                      // ダークモードでも同じうすい青（ユーザーアイコンの色は変えない）
+                      // 写真がないときは、ほかの所と同じ灰色の面
                       backgroundColor: HomeTone.fill(context),
                       child: NoPhotoMark(diameter: 56),
                     ),
