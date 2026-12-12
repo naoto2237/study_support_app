@@ -8,6 +8,7 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/screens/link/room/room_card_body.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:flutter/material.dart';
@@ -172,7 +173,8 @@ class _MyRoomList extends StatelessWidget {
         // カード
         // -----------------------------------------------------
 
-        return Column(
+        // 2列ずつ並べる（room_card_body.dart の RoomGrid）
+        return RoomGrid(
           children: rooms.map((doc) {
             final data = doc.data() as Map<String, dynamic>;
 

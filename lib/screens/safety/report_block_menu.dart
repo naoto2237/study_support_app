@@ -92,11 +92,15 @@ Future<void> showReportBlockMenu(
             title,
             style: TextStyle(
               color: _red,
-              fontSize: 15,
+              fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
           ),
-          subtitle: Text(sub, style: TextStyle(color: p.muted, fontSize: 12)),
+          // 説明は、ほかのシートと同じ 14・うすい字
+          subtitle: Text(
+            sub,
+            style: TextStyle(color: p.secondary, fontSize: 14, height: 1.4),
+          ),
           onTap: () => Navigator.pop(sheetContext, value),
         );
       }
@@ -107,12 +111,13 @@ Future<void> showReportBlockMenu(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // つまみ（ほかのシートと同じ色）
               Container(
                 width: 40,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
-                  color: p.border,
+                  color: HomeTone.ringOff(sheetContext),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -129,7 +134,11 @@ Future<void> showReportBlockMenu(
                   leading: AppIcon(AppIcons.prohibit, color: p.secondary),
                   title: Text(
                     '$userName さんのブロックをやめる',
-                    style: TextStyle(color: p.text, fontSize: 15),
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   onTap: () => Navigator.pop(sheetContext, 'unblock'),
                 )

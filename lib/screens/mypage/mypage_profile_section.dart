@@ -1,11 +1,12 @@
 // ======================================================================
-// 【部品】マイページの下半分（ボタン・統計・プロフィール項目）
+// 【部品】マイページの下半分（ボタン・プロフィール項目）と、上で使う数字
 //
 // 主なクラス: MypageProfileSection/ ProfileStatsSection
 // ・自分のページ：プロフィール分析（profile_analysis_screen.dart）、プロフィール編集
 // ・他人のページ：友達申請（友達・申請中・承認するに切りかわる）、
-//   メッセージ（友達か、相手が友達以外からも受け取る設定ならチャットへ）、応援
-// ・統計（友達・応援・目標達成）。「友達」から友達一覧へ
+//   メッセージ（送れないときは鍵のマーク）、応援
+// ・ProfileStatsSection：友達・応援・目標達成の数字（mypage_screen.dart の上の部分で使う）。
+//   「友達」から友達一覧へ
 // ・学年・学習目標・自由項目
 // ・最近の学習記録（recent_records_section.dart）
 // ・見た目は学習記録とそろえて、枠のあるカードを使わず、白い面に直接のせる
@@ -72,8 +73,6 @@ class MypageProfileSection extends StatelessWidget {
     required this.isPublic,
   });
 
-  static Color get primaryBlue => AppColors.primary;
-
   void _openEditScreen(BuildContext context) {
     if (!isMyPage) return;
 
@@ -113,7 +112,6 @@ class MypageProfileSection extends StatelessWidget {
               Expanded(
                 child: isMyPage
                     ? _ActionButton(
-                        icon: AppIcons.chartBar,
                         text: "プロフィール分析",
                         onTap: () {
                           Navigator.push(
@@ -134,7 +132,6 @@ class MypageProfileSection extends StatelessWidget {
               Expanded(
                 child: isMyPage
                     ? _ActionButton(
-                        icon: AppIcons.pencilSimple,
                         text: "プロフィール編集",
                         onTap: () => _openEditScreen(context),
                       )
@@ -264,15 +261,16 @@ class _SectionTitle extends StatelessWidget {
 }
 
 // ======================================================
-// アクションボタン（灰色の面・角丸10。ホームの「リセット」と同じ形）
+// アクションボタン（灰色の面・高さ36・角丸8。Instagram の「プロフィールを編集」と同じ形）
 // ======================================================
 
 class _ActionButton extends StatelessWidget {
-  final IconData icon;
+  // 字の前に出すアイコン（メッセージを送れないときの鍵だけ。ふだんは字だけ）
+  final IconData? icon;
   final String text;
   final VoidCallback onTap;
 
-  // 青くする（「応援済み」など）
+  // 色をつける（「友達申請」「承認する」は青。「応援済み」は red とあわせて赤）
   final bool highlighted;
 
   // 文字とアイコンをうすくする（今は使えないボタン。押すと理由を出す）
@@ -281,17 +279,13 @@ class _ActionButton extends StatelessWidget {
   // highlighted のとき、青ではなく赤にする（「応援済み」）
   final bool red;
 
-  // 字の前にアイコンを出す（メッセージを送れないときの鍵など。ふだんは字だけ）
-  final bool showIcon;
-
   const _ActionButton({
-    required this.icon,
+    this.icon,
     required this.text,
     required this.onTap,
     this.highlighted = false,
     this.dimmed = false,
     this.red = false,
-    this.showIcon = false,
   });
 
   @override
@@ -331,8 +325,8 @@ class _ActionButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showIcon) ...[
-                AppIcon(icon, size: 16, color: foreground),
+              if (icon != null) ...[
+                AppIcon(icon!, size: 16, color: foreground),
                 const SizedBox(width: 4),
               ],
               Text(
@@ -352,7 +346,7 @@ class _ActionButton extends StatelessWidget {
 
 // ======================================================
 // 友達ボタン（他の人のページ）
-// ・友達になっている       → 「友達」（青。押すと友達をやめられる）
+// ・友達になっている       → 「友達」（灰色。押すと友達をやめられる）
 // ・相手から申請が届いている → 「承認する」（押すと確認してから友達になる）
 // ・自分が申請を送っている  → 「申請中」（押すと申請を取り消せる）
 // ・どれでもない           → 「友達申請」（申請を送る確認を出す）
@@ -491,16 +485,11 @@ class _FriendButtonState extends State<_FriendButton> {
                 final sent = sentSnap.data ?? false;
 
                 if (isFriend) {
-                  return _ActionButton(
-                    icon: AppIcons.users,
-                    text: "友達",
-                    onTap: _unfriend,
-                  );
+                  return _ActionButton(text: "友達", onTap: _unfriend);
                 }
 
                 if (received) {
                   return _ActionButton(
-                    icon: AppIcons.userCheck,
                     text: "承認する",
                     highlighted: true,
                     onTap: _accept,
@@ -508,15 +497,10 @@ class _FriendButtonState extends State<_FriendButton> {
                 }
 
                 if (sent) {
-                  return _ActionButton(
-                    icon: AppIcons.clock,
-                    text: "申請中",
-                    onTap: _cancel,
-                  );
+                  return _ActionButton(text: "申請中", onTap: _cancel);
                 }
 
                 return _ActionButton(
-                  icon: AppIcons.userPlus,
                   text: "友達申請",
                   highlighted: true,
                   onTap: () {
@@ -581,10 +565,9 @@ class _MessageButton extends StatelessWidget {
         final locked = !canMessage && !loading;
 
         return _ActionButton(
-          icon: locked ? AppIcons.lock : AppIcons.chatCircle,
+          icon: locked ? AppIcons.lock : null,
           text: "メッセージ",
           dimmed: locked,
-          showIcon: locked,
           onTap: loading
               ? () {}
               : canMessage
@@ -598,7 +581,7 @@ class _MessageButton extends StatelessWidget {
 
 // ======================================================
 // 応援ボタン（他の人のページ）
-// 今日まだ応援していなければ「応援する」、応援したら「応援済み」（青）
+// 今日まだ応援していなければ「応援する」、応援したら「応援済み」（赤）
 // ======================================================
 
 class _CheerButton extends StatefulWidget {
@@ -641,7 +624,6 @@ class _CheerButtonState extends State<_CheerButton> {
         final cheered = snapshot.data ?? false;
 
         return _ActionButton(
-          icon: cheered ? AppIcons.heartFill : AppIcons.heart,
           text: cheered ? "応援済み" : "応援する",
           highlighted: cheered,
           red: true,

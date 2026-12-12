@@ -10,11 +10,54 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:study_support_app/services/save_or_queue.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/theme/app_palette.dart';
+import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/confirm_dialog.dart';
 import 'package:study_support_app/screens/link/room/space/room_space_screen.dart';
 import 'package:study_support_app/screens/link/room/room_card_body.dart';
 import 'package:study_support_app/theme/app_colors.dart';
 import 'package:study_support_app/theme/error_dialog.dart';
+
+// =============================================================
+// 自分がもう参加しているルームか（Link のおすすめで、まだ参加していないルームを先に出すために使う）
+// ・ルームごとに1回だけ読んで覚えておく。参加したらすぐ true にする
+// =============================================================
+
+class JoinedRooms {
+  JoinedRooms._();
+
+  // ルームの id → 参加しているか（読みおわったものだけ入る）
+  static final ValueNotifier<Map<String, bool>> known = ValueNotifier({});
+
+  // まだ調べていないルームについて、参加しているかを読む
+  static void check(Iterable<String> roomIds) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    for (final id in roomIds.where(_asked.add)) {
+      FirebaseFirestore.instance
+          .collection('rooms')
+          .doc(id)
+          .collection('members')
+          .doc(uid)
+          .get()
+          .then(
+            (doc) => known.value = {...known.value, id: doc.exists},
+            onError: (Object e) {
+              // 読めないときは、参加していないとして出す
+              debugPrint('参加しているか読めませんでした: $e');
+              known.value = {...known.value, id: false};
+            },
+          );
+    }
+  }
+
+  // 一度読みに行ったルーム（二度読まないため）
+  static final Set<String> _asked = {};
+
+  static void mark(String roomId) {
+    known.value = {...known.value, roomId: true};
+  }
+}
 
 // =============================================================
 // 公開ルームカード
@@ -27,6 +70,9 @@ class PublicRoomCard extends StatelessWidget {
   final String description;
   final List<String> tags;
 
+  // 自分が作ったルーム（「参加」ではなく、灰色で「自分のルーム」と出す）
+  final bool isMine;
+
   const PublicRoomCard({
     super.key,
     required this.title,
@@ -34,6 +80,7 @@ class PublicRoomCard extends StatelessWidget {
     this.ownerId = "",
     this.description = "",
     this.tags = const [],
+    this.isMine = false,
   });
 
   // ===========================================================
@@ -104,6 +151,7 @@ class PublicRoomCard extends StatelessWidget {
           memberRef.set({"joinedAt": FieldValue.serverTimestamp()}),
         );
       }
+      JoinedRooms.mark(roomId);
 
       // -------------------------------------------------------
       // RoomSpaceScreenへ
@@ -146,27 +194,49 @@ class PublicRoomCard extends StatelessWidget {
       ownerId: ownerId,
       onTap: () => _confirmAndJoin(context),
 
-      // 右の「参加」ボタン（Instagram の「フォロー」と同じ、高さ32・角丸8）
-      trailing: Padding(
-        padding: EdgeInsets.zero,
-        child: SizedBox(
-          height: 32,
-          child: ElevatedButton(
-            onPressed: () => _confirmAndJoin(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+      // 下の青い「参加」ボタン（横いっぱい・高さ32・角丸8）
+      // どのルームでも同じ見た目・同じ動き（押すと確かめてから入る）
+      // 自分が作ったルームだけは、押せない灰色の「自分のルーム」にする
+      action: isMine
+          ? _mineLabel(context)
+          : SizedBox(
+              height: 32,
+              child: ElevatedButton(
+                onPressed: () => _confirmAndJoin(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  "参加",
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
               ),
             ),
-            child: const Text(
-              "参加",
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-          ),
+    );
+  }
+
+  // 自分が作ったルームのしるし（ボタンと同じ大きさの灰色の面）
+  Widget _mineLabel(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: HomeTone.fill(context),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        "自分のルーム",
+        style: TextStyle(
+          color: p.secondary,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

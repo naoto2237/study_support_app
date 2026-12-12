@@ -170,9 +170,16 @@ class RoomCard extends StatelessWidget {
         }
       },
 
-      // 右のメニュー（削除）
+      // 右上のメニュー（削除）。カードが小さいので、押せる所は32にしぼる
       trailing: PopupMenuButton<String>(
-        icon: AppIcon(AppIcons.dotsThreeVertical, color: p.muted),
+        icon: AppIcon(AppIcons.dotsThreeVertical, color: p.muted, size: 20),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        iconSize: 20,
+        style: IconButton.styleFrom(
+          minimumSize: const Size(32, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
         color: HomeTone.bg(context),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

@@ -7,9 +7,12 @@
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:study_support_app/screens/link/room/room_card_body.dart';
 import 'package:study_support_app/theme/app_icons.dart';
 import 'package:study_support_app/screens/link/link_widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:study_support_app/services/block_list.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:study_support_app/theme/home_tone.dart';
 import 'package:study_support_app/theme/empty_message.dart';
 import 'package:study_support_app/theme/app_palette.dart';
@@ -231,8 +234,16 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                 // ルーム一覧
                 // =============================================
 
+                final myUid = FirebaseAuth.instance.currentUser?.uid;
+
                 final rooms = snapshot.data!.docs.where((doc) {
                   final data = doc.data() as Map<String, dynamic>;
+
+                  // ブロックした人のルームは出さない（自分が作ったルームは出して、「自分のルーム」と書く）
+                  final owner = (data["ownerId"] ?? "").toString();
+                  if (BlockList.isBlocked(owner)) {
+                    return false;
+                  }
 
                   final title = (data["title"] ?? "").toString().toLowerCase();
 
@@ -305,7 +316,8 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                 // カード表示
                 // =============================================
 
-                return Column(
+                // 2列ずつ並べる（room_card_body.dart の RoomGrid）
+                return RoomGrid(
                   children: rooms.map((doc) {
                     final data = doc.data() as Map<String, dynamic>;
 
@@ -322,6 +334,7 @@ class _SearchRoomTabState extends State<SearchRoomTab> {
                         description: (data["description"] ?? "").toString(),
 
                         tags: ProfileOptions.roomTagsOf(data),
+                        isMine: (data['ownerId'] ?? '').toString() == myUid,
                       ),
                     );
                   }).toList(),

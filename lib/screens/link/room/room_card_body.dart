@@ -4,11 +4,12 @@
 // 主なクラス: RoomCardBody
 // 使う場所: create_tab/room_card.dart（自分のルーム）
 //          search_tab/public_room_card.dart（公開ルーム）
-// ・左：オーナーのアイコン（丸。写真がない人は、ほかの所と同じ人のマーク）
-//   オーナーが分からないときだけ、灰色の丸にのせたルームのアイコン
-// ・まん中：ルーム名、説明（あれば2行まで）、オーナーの名前とID、「公開・〇人」
-// ・右：それぞれのカードが渡すもの（メニューや「参加」ボタン）
-// ・箱にはのせず、白い地にそのまま。下に細い線（ホームと同じ。DESIGN.md）
+// ・2026-12-12：縦長の小さなカードにして、2列ずつ並べる（RoomGrid）
+// ・上：オーナーのアイコン（写真がない人は人のマーク。オーナーが分からないときだけ
+//   ルームのアイコン）と、右上にメニュー（trailing）
+// ・まん中：ルーム名（2行まで）、説明（2行まで）、タグ、オーナーの名前とID、「公開・〇人」
+// ・下：横いっぱいのボタン（action。公開ルームの「参加」）
+// ・白い地に細い線の枠・角丸14（Link の扉と同じ。DESIGN.md）
 // ======================================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -30,7 +31,12 @@ class RoomCardBody extends StatefulWidget {
   final List<String> tags;
   final bool isPublic;
   final String ownerId;
+
+  // 右上の角に出すもの（自分のルームのメニューなど）
   final Widget? trailing;
+
+  // いちばん下に横いっぱいで出すボタン（公開ルームの「参加」など）
+  final Widget? action;
   final VoidCallback? onTap;
 
   const RoomCardBody({
@@ -42,6 +48,7 @@ class RoomCardBody extends StatefulWidget {
     required this.isPublic,
     this.ownerId = "",
     this.trailing,
+    this.action,
     this.onTap,
   });
 
@@ -67,7 +74,6 @@ class _RoomCardBodyState extends State<RoomCardBody> {
             .doc(widget.ownerId)
             .get();
 
-  // オーナーの行：名前（太字）、ID（うすい灰色）。アイコンは左に大きく出す
   // ルームのアイコンの色（ルームごとに決まる。青・オレンジ・緑）
   Color get _tileColor {
     final colors = [AppColors.primary, AppColors.orange, AppColors.green];
@@ -78,13 +84,13 @@ class _RoomCardBodyState extends State<RoomCardBody> {
   // 左の丸：オーナーのアイコン。オーナーが分からないときは、ルームのアイコン
   Widget _buildIcon() {
     final roomMark = Container(
-      width: 56,
-      height: 56,
+      width: 44,
+      height: 44,
       decoration: BoxDecoration(
         color: HomeTone.fill(context),
         shape: BoxShape.circle,
       ),
-      child: AppIcon(AppIcons.usersThree, color: _tileColor, size: 28),
+      child: AppIcon(AppIcons.usersThree, color: _tileColor, size: 22),
     );
     if (_owner == null) return roomMark;
 
@@ -94,8 +100,8 @@ class _RoomCardBodyState extends State<RoomCardBody> {
         // 読みこむまでは、灰色の丸だけ（あとで写真に変わってもちらつかない）
         if (!snapshot.hasData && !snapshot.hasError) {
           return Container(
-            width: 56,
-            height: 56,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: HomeTone.fill(context),
               shape: BoxShape.circle,
@@ -105,18 +111,23 @@ class _RoomCardBodyState extends State<RoomCardBody> {
         if (snapshot.hasError || !snapshot.data!.exists) return roomMark;
         return PartnerAvatar(
           icon: (snapshot.data!.data()?['icon'] ?? '').toString(),
-          radius: 28,
+          radius: 22,
         );
       },
     );
   }
 
+  // オーナーの行：名前（太字）、ID（うすい灰色）
+  // ・読みこむまでは「…」。オーナーが見つからない・読めないときは、行ごと出さない
   Widget _buildOwner() {
     final p = context.pal;
 
     return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       future: _owner,
       builder: (context, snapshot) {
+        if (snapshot.hasError || (snapshot.hasData && !snapshot.data!.exists)) {
+          return const SizedBox.shrink();
+        }
         final data = snapshot.data?.data();
         final name = (data?['name'] ?? '').toString();
         final userId = (data?['userId'] ?? '').toString();
@@ -157,121 +168,145 @@ class _RoomCardBodyState extends State<RoomCardBody> {
     final p = context.pal;
     final description = widget.description.trim();
 
-    // 箱で囲まず、白い地にそのまま。下に細い線（ホームと同じ）
+    // 2列に並べる、縦長の小さなカード（Link の扉と同じ、白い地に細い線の枠・角丸14）
     return Material(
-      color: Colors.transparent,
+      color: HomeTone.bg(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: HomeTone.line(context), width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: HomeTone.line(context), width: 0.5),
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(0, 14, 0, 14),
-          child: Row(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // ---------------- アイコン（オーナーのアイコン） ----------------
-              _buildIcon(),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ---------------- 上：オーナーのアイコンと、右上のメニュー ----------------
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [_buildIcon(), const Spacer(), ?widget.trailing],
+                  ),
 
-              const SizedBox(width: 12),
+                  const SizedBox(height: 10),
 
-              // ---------------- ルームの情報 ----------------
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  // ---------------- ルーム名・説明 ----------------
+                  Text(
+                    widget.title.isEmpty ? "名前のないルーム" : widget.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 15,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 2),
                     Text(
-                      widget.title.isEmpty ? "名前のないルーム" : widget.title,
-                      maxLines: 1,
+                      description,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: p.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        color: p.secondary,
+                        fontSize: 13,
+                        height: 1.4,
                       ),
-                    ),
-
-                    if (description.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: p.secondary,
-                          fontSize: 14,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-
-                    // タグ（「#数学」など。えらばれているときだけ）
-                    if (widget.tags.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      RoomTagChips(tags: widget.tags),
-                    ],
-
-                    // オーナー（アイコン・名前・ID）
-                    if (_owner != null) ...[
-                      const SizedBox(height: 7),
-                      _buildOwner(),
-                    ],
-
-                    const SizedBox(height: 6),
-
-                    // 公開・人数
-                    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                      stream: _members,
-                      builder: (context, snapshot) {
-                        final count = snapshot.data?.docs.length;
-
-                        return Row(
-                          children: [
-                            AppIcon(
-                              widget.isPublic ? AppIcons.globe : AppIcons.lock,
-                              size: 15,
-                              color: p.secondary,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              widget.isPublic ? "公開" : "非公開",
-                              style: TextStyle(
-                                color: p.secondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            AppIcon(
-                              AppIcons.user,
-                              size: 15,
-                              color: p.secondary,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              count == null ? "-人" : "$count人",
-                              style: TextStyle(
-                                color: p.secondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
                     ),
                   ],
-                ),
+
+                  // タグ（「#数学」など。えらばれているときだけ）
+                  if (widget.tags.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    RoomTagChips(tags: widget.tags),
+                  ],
+
+                  // オーナーの名前とID
+                  if (_owner != null) ...[
+                    const SizedBox(height: 6),
+                    _buildOwner(),
+                  ],
+
+                  const SizedBox(height: 4),
+
+                  // 公開・人数
+                  StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: _members,
+                    builder: (context, snapshot) {
+                      final count = snapshot.data?.docs.length;
+                      final meta = TextStyle(color: p.secondary, fontSize: 12);
+
+                      return Row(
+                        children: [
+                          AppIcon(
+                            widget.isPublic ? AppIcons.globe : AppIcons.lock,
+                            size: 14,
+                            color: p.secondary,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(widget.isPublic ? "公開" : "非公開", style: meta),
+                          const SizedBox(width: 10),
+                          AppIcon(AppIcons.user, size: 14, color: p.secondary),
+                          const SizedBox(width: 3),
+                          Text(count == null ? "-人" : "$count人", style: meta),
+                        ],
+                      );
+                    },
+                  ),
+                ],
               ),
 
-              if (widget.trailing != null) ...[
-                const SizedBox(width: 4),
-                widget.trailing!,
+              // ---------------- 下：参加ボタンなど ----------------
+              if (widget.action != null) ...[
+                const SizedBox(height: 10),
+                SizedBox(width: double.infinity, child: widget.action),
               ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+// ======================================================================
+// ルームのカードを、2列ずつ並べる（左右の高さはそろえる。数が奇数のときは右があく）
+// ======================================================================
+class RoomGrid extends StatelessWidget {
+  final List<Widget> children;
+
+  const RoomGrid({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < children.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: children[i]),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: i + 1 < children.length
+                        ? children[i + 1]
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

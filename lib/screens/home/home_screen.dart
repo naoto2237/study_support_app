@@ -453,9 +453,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // ・勉強中：「目標まで あと **3分43秒**」
     // ・達成：「**今日の目標を達成**　街の灯りが全部つきました」
     final (String lead, String bold, String tail) caption = !hasGoal
-        ? (hasPhoto ? "目標がない日は、2時間で写真がそろいます" : "目標がない日は、2時間で灯りが全部つきます", "", "")
+        ? (
+            hasPhoto
+                ? "目標がない日は、2時間勉強すると、写真に全部色がつきます"
+                : "目標がない日は、2時間勉強すると、街の灯りが全部つきます",
+            "",
+            "",
+          )
         : achieved
-        ? ("", "今日の目標を達成", hasPhoto ? "　写真が完成しました" : "　街の灯りが全部つきました")
+        ? ("", "今日の目標を達成", hasPhoto ? "　写真に全部色がつきました" : "　街の灯りが全部つきました")
         : studyTime.inSeconds == 0
         ? (hasPhoto ? "勉強した分だけ、写真に色がついていきます" : "勉強した分だけ、街に灯りがともります", "", "")
         : ("目標まで あと ", formatRemainingTime(remainingTime.inSeconds), "");

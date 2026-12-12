@@ -183,69 +183,74 @@ class _RoomChatScreenState extends State<RoomChatScreen> {
               }
 
               // 新しいメッセージを、いちばん下（入力欄のすぐ上）に出す（2026-12-11 に決定）
-              return ListView.builder(
-                controller: _scrollController,
-                reverse: true,
-                // 左は少しせまくして、相手のアイコンと名前を左に寄せる
-                padding: const EdgeInsets.fromLTRB(12, 12, 17, 12),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                itemCount: messages.length,
-                itemBuilder: (context, index) {
-                  final data = messages[index].data();
-                  final uid = (data['uid'] ?? '').toString();
-                  final createdAt = data['createdAt'];
+              // メッセージが少ないときは、下にくっつけず、上から並べる（2026-12-12）
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  controller: _scrollController,
+                  reverse: true,
+                  // 左は少しせまくして、相手のアイコンと名前を左に寄せる
+                  padding: const EdgeInsets.fromLTRB(12, 12, 17, 12),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final data = messages[index].data();
+                    final uid = (data['uid'] ?? '').toString();
+                    final createdAt = data['createdAt'];
 
-                  // 1つ前（上）のメッセージとちがう人なら、上のすき間を広くする
-                  final olderUid = index + 1 < messages.length
-                      ? (messages[index + 1].data()['uid'] ?? '').toString()
-                      : null;
+                    // 1つ前（上）のメッセージとちがう人なら、上のすき間を広くする
+                    final olderUid = index + 1 < messages.length
+                        ? (messages[index + 1].data()['uid'] ?? '').toString()
+                        : null;
 
-                  DateTime timeOf(Object? value) =>
-                      value is Timestamp ? value.toDate() : DateTime.now();
+                    DateTime timeOf(Object? value) =>
+                        value is Timestamp ? value.toDate() : DateTime.now();
 
-                  // その日の最初のメッセージの上に、日付を出す
-                  final time = timeOf(createdAt);
-                  final isFirstOfDay =
-                      index + 1 >= messages.length ||
-                      !isSameDay(
-                        timeOf(messages[index + 1].data()['createdAt']),
-                        time,
-                      );
+                    // その日の最初のメッセージの上に、日付を出す
+                    final time = timeOf(createdAt);
+                    final isFirstOfDay =
+                        index + 1 >= messages.length ||
+                        !isSameDay(
+                          timeOf(messages[index + 1].data()['createdAt']),
+                          time,
+                        );
 
-                  final name = (data['name'] ?? 'ユーザー').toString();
-                  final message = (data['message'] ?? '').toString();
+                    final name = (data['name'] ?? 'ユーザー').toString();
+                    final message = (data['message'] ?? '').toString();
 
-                  final bubble = RoomChatBubble(
-                    name: name,
-                    message: message,
-                    isMine: uid == currentUid,
-                    // ほかの人のメッセージは、長押しで報告・ブロック
-                    onLongPress: uid == currentUid || uid.isEmpty
-                        ? null
-                        : () => showReportBlockMenu(
-                            context,
-                            userId: uid,
-                            userName: name,
-                            target: ReportTarget.roomMessage,
-                            path:
-                                'rooms/${widget.roomId}/messages/${messages[index].id}',
-                            text: message,
-                          ),
-                    time: time,
-                    onTapSender: () => openUserProfile(context, uid),
-                    showSender: isFirstOfDay || olderUid != uid,
-                    icon: _iconOf(uid),
-                  );
+                    final bubble = RoomChatBubble(
+                      name: name,
+                      message: message,
+                      isMine: uid == currentUid,
+                      // ほかの人のメッセージは、長押しで報告・ブロック
+                      onLongPress: uid == currentUid || uid.isEmpty
+                          ? null
+                          : () => showReportBlockMenu(
+                              context,
+                              userId: uid,
+                              userName: name,
+                              target: ReportTarget.roomMessage,
+                              path:
+                                  'rooms/${widget.roomId}/messages/${messages[index].id}',
+                              text: message,
+                            ),
+                      time: time,
+                      onTapSender: () => openUserProfile(context, uid),
+                      showSender: isFirstOfDay || olderUid != uid,
+                      icon: _iconOf(uid),
+                    );
 
-                  return Column(
-                    key: ValueKey(messages[index].id),
-                    children: [
-                      if (isFirstOfDay) DateDivider(date: time),
-                      bubble,
-                    ],
-                  );
-                },
+                    return Column(
+                      key: ValueKey(messages[index].id),
+                      children: [
+                        if (isFirstOfDay) DateDivider(date: time),
+                        bubble,
+                      ],
+                    );
+                  },
+                ),
               );
             },
           ),

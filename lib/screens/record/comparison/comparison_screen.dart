@@ -202,7 +202,7 @@ class _ConditionSheetState extends State<_ConditionSheet> {
               "だれとくらべる？",
               style: TextStyle(
                 color: p.text,
-                fontSize: 16,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
             ),
